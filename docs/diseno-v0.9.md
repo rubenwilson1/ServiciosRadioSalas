@@ -50,7 +50,7 @@ Si el destinatario está desconectado, el mensaje o el archivo se guarda en el s
 
 ## El invitado web
 
-Decidido: desde la web se entra a la sala con el enlace, y se puede hablar y escuchar desde el navegador, no solo descargar la aplicación. Tiene que ser accesible con NVDA.
+Decidido: desde la web se entra a la sala con el enlace, y se puede hablar y escuchar desde el navegador. No se obliga a nadie a descargar nada; la aplicación se ofrece como opción. Todo tiene que ser accesible con NVDA.
 
 Cómo se hace: el navegador usa WebRTC, que es lo que hablan todos, y el servidor traduce en el borde entre WebRTC y el audio de la sala (PCM o MP3). El usuario no nota nada; para él es una página con su nombre, un botón de hablar y la lista de quienes están.
 
@@ -73,7 +73,7 @@ Produce direcciones con esta forma:
 
 https://salas.serviciosderadio.com/s/nombre-de-la-sala?t=...
 
-Cada enlace sale de dos formas: la web, que empieza por https, y la de la aplicación, que empieza por salas://. Si el usuario tiene la aplicación instalada, el enlace abre la aplicación; si no la tiene, cae en la web.
+Cada enlace sale de dos formas: la web, que empieza por https, y la de la aplicación, que empieza por salas://. La web funciona siempre y no obliga a instalar nada: se entra, se habla y se escucha desde el navegador. Descargar la aplicación se ofrece como opción, para quien la quiera; y si la tiene instalada, el enlace puede abrirla directamente.
 
 El enlace lleva dentro la sala, el rol de quien entra (invitado, moderador u oyente), la caducidad y un sello que el servidor comprueba sin necesidad de base de datos.
 
@@ -107,6 +107,14 @@ Lo que ya sabemos del Broadcaster: el PCM iba bien, pero con las horas aparecía
 La prueba de la fase 1 va justo a eso: la misma sala con PCM y con MP3, en tus PCs, comparando latencia, cortes, CPU y ancho de banda en una sesión larga. Te paso el registro para que lo mires como el del Broadcaster.
 
 El PCM no cambia lo del invitado web: un navegador tampoco recibe PCM suelto por UDP. Esa decisión sigue abierta y no depende del códec que usemos entre aplicaciones.
+
+## Cliente para Android
+
+Pedido también: aplicación para Android con las mismas funciones (cuentas, salas públicas y privadas, enlace, chat, archivos) y accesible con TalkBack.
+
+Cómo se plantea: la interfaz en Kotlin con controles nativos de Android, que son los que TalkBack lee bien; el audio con las piezas del sistema (AudioRecord y Oboe) y el mismo protocolo del servidor, compartiendo el núcleo en C++ por JNI. El enlace salas:// abre la aplicación igual que en Windows.
+
+Orden: primero el instalador de Windows, después Android.
 
 ## Moderación y administración
 

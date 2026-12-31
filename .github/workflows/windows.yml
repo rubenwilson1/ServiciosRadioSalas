@@ -11,11 +11,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Cache de vcpkg
+        uses: actions/cache@v4
+        with:
+          path: C:\vcpkg\installed
+          key: vcpkg-wx-${{ runner.os }}
+
       - name: wxWidgets por vcpkg
         shell: pwsh
         run: |
-          $env:VCPKG_DEFAULT_BINARY_CACHE = "${{ github.workspace }}\vcpkg-cache"
-          New-Item -ItemType Directory -Force -Path $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
           C:\vcpkg\vcpkg.exe install wxwidgets:x64-windows
 
       - name: Configurar y compilar

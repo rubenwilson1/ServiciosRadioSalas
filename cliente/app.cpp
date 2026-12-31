@@ -12,6 +12,7 @@
 #include <wx/listctrl.h>
 #include <wx/textdlg.h>
 #include <wx/filedlg.h>
+#include <wx/file.h>
 #include <wx/filename.h>
 #include <wx/timer.h>
 
@@ -19,7 +20,7 @@
 #include <string>
 #include <vector>
 
-#include "../nucleo.h"
+#include "nucleo.h"
 
 using namespace salas;
 
