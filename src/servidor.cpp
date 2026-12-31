@@ -554,6 +554,15 @@ void atender_orden(Servidor &s, Miembro &m, const std::string &linea) {
                 dentro = true;
                 m.moderador = true;
             }
+            // El enlace es la via para que otro usuario entre en una privada (invitacion del dueno).
+            if (!dentro && secreto != "-" && !s.secreto.empty()) {
+                DatosEnlace d;
+                if (verificar_token(s.secreto, secreto, sala->nombre,
+                                    static_cast<long long>(time(nullptr)), d)) {
+                    dentro = true;
+                    if (d.rol == 'm') m.moderador = true;
+                }
+            }
         }
         if (dentro && !s.secreto.empty() && secreto != "-" && secreto != sala->codigo) {
             DatosEnlace d;
