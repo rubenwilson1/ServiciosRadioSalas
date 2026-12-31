@@ -10,28 +10,7 @@
 
 #include "../src/comun.h"
 
-#ifdef _WIN32
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#pragma comment(lib, "ws2_32.lib")
-using socket_t = SOCKET;
-typedef WSAPOLLFD pollfd;   // en Windows el tipo se llama asi
-static const int SIN_SIGPIPE = 0;   // Windows no tiene MSG_NOSIGNAL
-inline void cerrar_socket(socket_t s) { closesocket(s); }
-inline int iniciar_redes() { WSADATA d; return WSAStartup(MAKEWORD(2, 2), &d); }
-inline int esperar(pollfd *p, int n, int ms) { return WSAPoll(p, n, ms); }
-#else
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <poll.h>
-#include <sys/socket.h>
-#include <unistd.h>
-using socket_t = int;
-static const int SIN_SIGPIPE = MSG_NOSIGNAL;
-inline void cerrar_socket(socket_t s) { ::close(s); }
-inline int iniciar_redes() { return 0; }
-inline int esperar(pollfd *p, int n, int ms) { return ::poll(p, n, ms); }
-#endif
+#include "../src/redes.h"
 
 #include <algorithm>
 #include <chrono>

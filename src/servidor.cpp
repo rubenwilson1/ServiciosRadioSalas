@@ -39,14 +39,12 @@
 //   SALIR                           -> ADIOST
 
 #include "comun.h"
+#ifdef SRSALAS_SIN_MP3
+#include "mp3-nulo.h"
+#else
 #include "mp3.h"
-
-#include <arpa/inet.h>
-#include <fcntl.h>
-#include <netinet/in.h>
-#include <poll.h>
-#include <sys/socket.h>
-#include <unistd.h>
+#endif
+#include "redes.h"
 
 #include <chrono>
 #include <filesystem>
@@ -68,7 +66,7 @@ using namespace salas;
 namespace {
 
 struct Miembro {
-    int fd = -1;
+    socket_t fd = SOCKET_INVALIDO;
     uint32_t sesion = 0;
     std::string nombre;
     std::string ip;
@@ -123,8 +121,8 @@ struct Transferencia {
 };
 
 struct Servidor {
-    int fd_control = -1;
-    int fd_audio = -1;
+    socket_t fd_control = SOCKET_INVALIDO;
+    socket_t fd_audio = SOCKET_INVALIDO;
     uint16_t puerto_audio = 0;
     std::string secreto;
     size_t maximo_por_sala = 32;
@@ -138,7 +136,7 @@ struct Servidor {
     std::string ruta_cuentas;
     std::string base_url = "https://salas.serviciosderadio.com";
     std::map<std::string, std::shared_ptr<Sala>> salas;
-    std::map<int, std::shared_ptr<Miembro>> miembros;
+    std::map<socket_t, std::shared_ptr<Miembro>> miembros;
     uint32_t siguiente_sesion = 1;
     uint32_t tick = 0;
     bool seguir = true;
@@ -164,7 +162,8 @@ void responder(Miembro &m, const std::string &linea) {
     std::string datos = linea + "\n";
     size_t enviado = 0;
     while (enviado < datos.size()) {
-        ssize_t n = ::send(m.fd, datos.data() + enviado, datos.size() - enviado, MSG_NOSIGNAL);
+        int n = static_cast<int>(::send(m.fd, datos.data() + enviado,
+                                         static_cast<int>(datos.size() - enviado), SIN_SIGPIPE));
         if (n <= 0) return;
         enviado += static_cast<size_t>(n);
     }
@@ -254,7 +253,51 @@ void guardar_cuentas(Servidor &s) {
           << (par.second.puede_crear ? 1 : 0) << " " << par.second.cuota_bytes << " "
           << par.second.usado_bytes << "\n";
     f.close();
-    std::rename(temporal.c_str(), s.ruta_cuentas.c_str());
+    std::error_code ec;
+    std::filesystem::rename(temporal, s.ruta_cuentas, ec);
+    if (ec) {   // en Windows rename no sobrescribe
+        std::filesystem::remove(s.ruta_cuentas, ec);
+        std::filesystem::rename(temporal, s.ruta_cuentas, ec);
+    }
+}
+
+// Clave facil de leer y de teclear, sin letras que se confunden (l, i, o, 0, 1).
+std::string clave_legible() {
+    static const char *abecedario = "abcdefghjkmnpqrstuvwxyz23456789";
+    std::random_device rd;
+    std::mt19937 gen(rd());
+    std::uniform_int_distribution<size_t> d(0, std::strlen(abecedario) - 1);
+    std::string clave;
+    for (int i = 0; i < 8; ++i) {
+        clave.push_back(abecedario[d(gen)]);
+        if (i == 3) clave.push_back('-');
+    }
+    return clave;
+}
+
+void anotar(const std::string &ruta, const std::string &texto) {
+    if (ruta.empty()) return;
+    std::ofstream f(ruta, std::ios::app);
+    if (f) f << texto << "\n";
+}
+
+// Primera vez que arranca: crea la cuenta de administrador y deja la clave
+// en admin-inicial.txt, al lado del fichero de cuentas.
+void crear_admin_inicial(Servidor &s, const std::string &ruta_log) {
+    if (!s.cuentas.empty() || s.ruta_cuentas.empty()) return;
+    std::string clave = clave_legible();
+    Cuenta c;
+    c.sal = hex_aleatorio(8);
+    c.hash = hash_clave(c.sal, clave);
+    c.admin = true;
+    c.activada = true;
+    c.puede_crear = true;
+    s.cuentas["admin"] = c;
+    guardar_cuentas(s);
+    std::filesystem::path base(s.ruta_cuentas);
+    std::ofstream f(base.parent_path() / "admin-inicial.txt", std::ios::trunc);
+    if (f) f << "usuario=admin\nclave=" << clave << "\n";
+    anotar(ruta_log, "cuenta de administrador creada: usuario admin");
 }
 
 void cargar_cuentas(Servidor &s) {
@@ -339,7 +382,7 @@ bool entregar_a_usuario(Servidor &s, const std::string &usuario, const std::stri
                         bool a_la_cola = true) {
     bool vivo = false;
     for (auto &par : s.miembros) {
-        if (par.second->usuario == usuario && par.second->fd >= 0) {
+        if (par.second->usuario == usuario && par.second->fd != SOCKET_INVALIDO) {
             responder(*par.second, linea);
             vivo = true;
         }
@@ -662,7 +705,7 @@ void atender_orden(Servidor &s, Miembro &m, const std::string &linea) {
         for (size_t i = 2; i < p.size(); ++i) { if (i > 2) texto += " "; texto += p[i]; }
         bool enviado = false;
         for (auto &par : s.miembros) {
-            if (par.second->usuario == destino && par.second->fd >= 0) {
+            if (par.second->usuario == destino && par.second->fd != SOCKET_INVALIDO) {
                 responder(*par.second, "PRIVADO " + m.usuario + " " + texto);
                 enviado = true;
             }
@@ -768,7 +811,7 @@ void atender_orden(Servidor &s, Miembro &m, const std::string &linea) {
         }
         bool enviado = false;
         for (auto &par : s.miembros) {
-            if (par.second->usuario == destino && par.second->fd >= 0) {
+            if (par.second->usuario == destino && par.second->fd != SOCKET_INVALIDO) {
                 responder(*par.second, aviso);
                 enviado = true;
             }
@@ -848,7 +891,7 @@ void atender_orden(Servidor &s, Miembro &m, const std::string &linea) {
     if (orden == "salir") {
         salir_de_sala(s, m);
         responder(m, "ADIOST");
-        m.fd = -1;
+        m.fd = SOCKET_INVALIDO;
         return;
     }
     responder(m, "ERROR orden-desconocida");
@@ -856,8 +899,8 @@ void atender_orden(Servidor &s, Miembro &m, const std::string &linea) {
 
 void leer_control(Servidor &s, Miembro &m) {
     char buf[4096];
-    ssize_t n = ::recv(m.fd, buf, sizeof(buf), 0);
-    if (n <= 0) { m.fd = -1; return; }
+    int n = static_cast<int>(::recv(m.fd, buf, static_cast<int>(sizeof(buf)), 0));
+    if (n <= 0) { m.fd = SOCKET_INVALIDO; return; }
     m.entrada.append(buf, static_cast<size_t>(n));
     size_t pos;
     while ((pos = m.entrada.find('\n')) != std::string::npos) {
@@ -865,7 +908,7 @@ void leer_control(Servidor &s, Miembro &m) {
         m.entrada.erase(0, pos + 1);
         if (!linea.empty() && linea.back() == '\r') linea.pop_back();
         if (!linea.empty()) atender_orden(s, m, linea);
-        if (m.fd < 0) return;
+        if (m.fd == SOCKET_INVALIDO) return;
     }
     if (m.entrada.size() > 48u * 1024u * 1024u) m.entrada.clear();
 }
@@ -873,10 +916,10 @@ void leer_control(Servidor &s, Miembro &m) {
 void leer_audio(Servidor &s) {
     uint8_t buf[4096];
     sockaddr_in origen{};
-    socklen_t largo = sizeof(origen);
-    ssize_t n = ::recvfrom(s.fd_audio, buf, sizeof(buf), 0,
-                           reinterpret_cast<sockaddr *>(&origen), &largo);
-    if (n < static_cast<ssize_t>(CABECERA)) return;
+    tam_socket largo = sizeof(origen);
+    int n = static_cast<int>(::recvfrom(s.fd_audio, buf, static_cast<int>(sizeof(buf)), 0,
+                           reinterpret_cast<sockaddr *>(&origen), &largo));
+    if (n < static_cast<int>(CABECERA)) return;
     if (std::memcmp(buf, MAGIA, 4) != 0 || buf[4] != 1) return;
     uint32_t sesion = leer_u32(buf + 8);
     uint32_t seq = leer_u32(buf + 12);
@@ -1012,29 +1055,27 @@ void mezclar_y_enviar(Servidor &s) {
 
 bool abrir_control(Servidor &s, int puerto) {
     s.fd_control = ::socket(AF_INET, SOCK_STREAM, 0);
-    if (s.fd_control < 0) return false;
-    int uno = 1;
-    ::setsockopt(s.fd_control, SOL_SOCKET, SO_REUSEADDR, &uno, sizeof(uno));
+    if (s.fd_control == SOCKET_INVALIDO) return false;
+    opcion_socket(s.fd_control, SOL_SOCKET, SO_REUSEADDR, 1);
     sockaddr_in dir{};
     dir.sin_family = AF_INET;
     dir.sin_addr.s_addr = htonl(INADDR_ANY);
     dir.sin_port = htons(static_cast<uint16_t>(puerto));
-    if (::bind(s.fd_control, reinterpret_cast<sockaddr *>(&dir), sizeof(dir)) < 0) return false;
-    if (::listen(s.fd_control, 16) < 0) return false;
+    if (::bind(s.fd_control, reinterpret_cast<sockaddr *>(&dir), static_cast<int>(sizeof(dir))) != 0) return false;
+    if (::listen(s.fd_control, 16) != 0) return false;
     return true;
 }
 
 bool abrir_audio(Servidor &s, int puerto) {
     s.fd_audio = ::socket(AF_INET, SOCK_DGRAM, 0);
-    if (s.fd_audio < 0) return false;
-    int uno = 1;
-    ::setsockopt(s.fd_audio, SOL_SOCKET, SO_REUSEADDR, &uno, sizeof(uno));
+    if (s.fd_audio == SOCKET_INVALIDO) return false;
+    opcion_socket(s.fd_audio, SOL_SOCKET, SO_REUSEADDR, 1);
     sockaddr_in dir{};
     dir.sin_family = AF_INET;
     dir.sin_addr.s_addr = htonl(INADDR_ANY);
     dir.sin_port = htons(static_cast<uint16_t>(puerto));
-    if (::bind(s.fd_audio, reinterpret_cast<sockaddr *>(&dir), sizeof(dir)) < 0) return false;
-    socklen_t largo = sizeof(dir);
+    if (::bind(s.fd_audio, reinterpret_cast<sockaddr *>(&dir), static_cast<int>(sizeof(dir))) != 0) return false;
+    tam_socket largo = sizeof(dir);
     ::getsockname(s.fd_audio, reinterpret_cast<sockaddr *>(&dir), &largo);
     s.puerto_audio = ntohs(dir.sin_port);
     return true;
@@ -1043,7 +1084,9 @@ bool abrir_audio(Servidor &s, int puerto) {
 } // namespace
 
 int main(int argc, char **argv) {
+    iniciar_redes();
     Servidor s;
+    std::string ruta_log;
     int puerto_control = 9444;
     int puerto_audio = 9445;
     std::string ruta_secreto;
@@ -1064,6 +1107,7 @@ int main(int argc, char **argv) {
         else if (a == "--cuentas-file") s.ruta_cuentas = argv[i + 1];
         else if (a == "--base-url") s.base_url = argv[i + 1];
         else if (a == "--spool") s.spool = argv[i + 1];
+        else if (a == "--log") ruta_log = argv[i + 1];
     }
     s.maximo_por_sala = maximo;
     if (!ruta_secreto.empty()) {
@@ -1075,6 +1119,7 @@ int main(int argc, char **argv) {
     if (s.secreto.empty() && env) s.secreto = env;
 
     cargar_cuentas(s);
+    crear_admin_inicial(s, ruta_log);
     cargar_pendientes(s);
     cargar_salas(s);
 
@@ -1082,6 +1127,9 @@ int main(int argc, char **argv) {
     if (!abrir_audio(s, puerto_audio)) { std::cerr << "error: no puedo abrir el audio\n"; return 1; }
     std::cout << "srsalas-servidor escuchando: control " << puerto_control
               << ", audio " << s.puerto_audio << std::endl;
+    anotar(ruta_log, "escuchando: control " + std::to_string(puerto_control) +
+                         ", audio " + std::to_string(s.puerto_audio) +
+                         ", cuentas " + s.ruta_cuentas + ", spool " + s.spool);
 
     auto siguiente = std::chrono::steady_clock::now();
     while (s.seguir) {
@@ -1094,14 +1142,14 @@ int main(int argc, char **argv) {
         auto espera = std::chrono::duration_cast<std::chrono::milliseconds>(siguiente - ahora).count();
         if (espera < 0) espera = 0;
 
-        int listos = ::poll(fds.data(), fds.size(), static_cast<int>(espera));
+        int listos = esperar(fds.data(), static_cast<int>(fds.size()), static_cast<int>(espera));
         if (listos < 0) break;
 
         if (fds[0].revents & POLLIN) {
             sockaddr_in dir{};
-            socklen_t largo = sizeof(dir);
-            int fd = ::accept(s.fd_control, reinterpret_cast<sockaddr *>(&dir), &largo);
-            if (fd >= 0) {
+            tam_socket largo = sizeof(dir);
+            socket_t fd = ::accept(s.fd_control, reinterpret_cast<sockaddr *>(&dir), &largo);
+            if (fd != SOCKET_INVALIDO) {
                 auto m = std::make_shared<Miembro>();
                 m->fd = fd;
                 m->sesion = s.siguiente_sesion++;
@@ -1120,9 +1168,9 @@ int main(int argc, char **argv) {
 
         // Bajas: cerrar los que se fueron.
         for (auto it = s.miembros.begin(); it != s.miembros.end();) {
-            if (it->second->fd < 0) {
+            if (it->second->fd == SOCKET_INVALIDO) {
                 salir_de_sala(s, *it->second);
-                ::close(it->first);
+                cerrar_socket(it->first);
                 it = s.miembros.erase(it);
             } else {
                 ++it;

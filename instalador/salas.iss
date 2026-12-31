@@ -3,7 +3,7 @@
 ; actualizador apuntando al canal dev o stable del hosting.
 
 #define MiApp "Salas"
-#define MiVersion "0.1.0"
+#define MiVersion "0.1.1"
 #define MiExe "Salas.exe"
 
 [Setup]
@@ -25,6 +25,7 @@ RestartApplications=no
 
 [Files]
 Source: "..\build\Release\{#MiExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\build\Release\Salas-servidor.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build\Release\*.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]
