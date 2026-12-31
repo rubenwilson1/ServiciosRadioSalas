@@ -16,6 +16,7 @@
 #pragma comment(lib, "ws2_32.lib")
 using socket_t = SOCKET;
 typedef WSAPOLLFD pollfd;   // en Windows el tipo se llama asi
+static const int SIN_SIGPIPE = 0;   // Windows no tiene MSG_NOSIGNAL
 inline void cerrar_socket(socket_t s) { closesocket(s); }
 inline int iniciar_redes() { WSADATA d; return WSAStartup(MAKEWORD(2, 2), &d); }
 inline int esperar(pollfd *p, int n, int ms) { return WSAPoll(p, n, ms); }
@@ -26,6 +27,7 @@ inline int esperar(pollfd *p, int n, int ms) { return WSAPoll(p, n, ms); }
 #include <sys/socket.h>
 #include <unistd.h>
 using socket_t = int;
+static const int SIN_SIGPIPE = MSG_NOSIGNAL;
 inline void cerrar_socket(socket_t s) { ::close(s); }
 inline int iniciar_redes() { return 0; }
 inline int esperar(pollfd *p, int n, int ms) { return ::poll(p, n, ms); }
@@ -152,7 +154,7 @@ public:
         size_t bytes = valores * 2;
         if (bytes > 4096) return false;
         std::memcpy(paquete + CABECERA, muestras, bytes);
-        return ::sendto(udp_, paquete, CABECERA + bytes, 0,
+        return ::sendto(udp_, reinterpret_cast<const char *>(paquete), CABECERA + bytes, 0,
                         reinterpret_cast<sockaddr *>(&destino_), sizeof(destino_)) > 0;
     }
 
@@ -165,7 +167,7 @@ public:
             if (esperar(p, 2, 0) <= 0) return;
             if (p[0].revents & POLLIN) {
                 uint8_t buf[8192];
-                ssize_t n = ::recv(udp_, buf, sizeof(buf), 0);
+                ssize_t n = ::recv(udp_, reinterpret_cast<char *>(buf), sizeof(buf), 0);
                 if (n >= static_cast<ssize_t>(CABECERA) && std::memcmp(buf, MAGIA, 4) == 0 &&
                     audio_) {
                     audio_(reinterpret_cast<const int16_t *>(buf + CABECERA),
@@ -202,7 +204,7 @@ private:
         std::string datos = linea + "\n";
         size_t enviado = 0;
         while (enviado < datos.size()) {
-            ssize_t n = ::send(fd_, datos.data() + enviado, datos.size() - enviado, MSG_NOSIGNAL);
+            ssize_t n = ::send(fd_, datos.data() + enviado, datos.size() - enviado, SIN_SIGPIPE);
             if (n <= 0) return false;
             enviado += static_cast<size_t>(n);
         }
