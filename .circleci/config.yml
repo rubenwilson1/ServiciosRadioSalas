@@ -1,0 +1,58 @@
+# CircleCI: compila Salas para Windows y publica el instalador en el hosting de
+# Servicios de Radio (canal dev). El canal stable se publica a mano cuando Rubén
+# da el visto bueno.
+#
+# Variables de entorno del proyecto (CircleCI > Project Settings > Environment):
+#   FTP_USUARIO, FTP_CLAVE  credenciales del hosting (ya guardadas en el almacén)
+#   FTP_SERVIDOR            por ejemplo ftp.serviciosderadio.com
+
+version: 2.1
+
+jobs:
+  compilar-windows:
+    executor:
+      name: win/server-2019
+      shell: powershell.exe
+    steps:
+      - checkout
+
+      - run:
+          name: Preparar vcpkg y wxWidgets
+          command: |
+            if (-not (Test-Path C:\vcpkg)) { git clone --depth 1 https://github.com/microsoft/vcpkg C:\vcpkg }
+            C:\vcpkg\bootstrap-vcpkg.bat
+            C:\vcpkg\vcpkg install wxwidgets:x64-windows
+
+      - run:
+          name: Configurar y compilar
+          command: |
+            cmake -S cliente -B build -A x64 `
+              -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake
+            cmake --build build --config Release
+
+      - run:
+          name: Instalador con Inno Setup
+          command: |
+            choco install innosetup --no-progress -y
+            & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" instalador\salas.iss
+
+      - run:
+          name: Publicar en el hosting (canal dev)
+          command: |
+            $version = (Select-String -Path instalador\salas.iss -Pattern 'MiVersion "([^"]+)"').Matches.Groups[1].Value
+            $exe = "instalador\Output\Salas-$version.exe"
+            if (-not (Test-Path $exe)) { throw "no encuentro el instalador" }
+            $destino = "ftp://$env:FTP_SERVIDOR/software/updates/salas/dev/"
+            curl.exe --fail --ftp-create-dirs -T $exe -u "$($env:FTP_USUARIO):$($env:FTP_CLAVE)" $destino
+            "version=$version`ninstalador=https://serviciosderadio.com/software/updates/salas/dev/Salas-$version.exe" |
+              Out-File -Encoding ascii version.txt
+            curl.exe --fail -T version.txt -u "$($env:FTP_USUARIO):$($env:FTP_CLAVE)" $destino
+
+      - store_artifacts:
+          path: instalador\Output
+          destination: instalador
+
+workflows:
+  compilar:
+    jobs:
+      - compilar-windows

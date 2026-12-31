@@ -1,0 +1,10 @@
+srsalas-enlaces
+srsalas-servidor
+pruebas/cliente-falso
+pruebas/control
+pruebas/prueba-nucleo
+pruebas/hmac-vector
+pruebas/codec-prueba
+build/
+instalador/Output/
+*.o
