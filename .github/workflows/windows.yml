@@ -35,20 +35,6 @@ jobs:
         run: |
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" instalador\salas.iss
 
-      - name: Publicar en el hosting (canal dev)
-        shell: pwsh
-        env:
-          FTP_SERVIDOR: ${{ secrets.FTP_SERVIDOR }}
-          FTP_USUARIO: ${{ secrets.FTP_USUARIO }}
-          FTP_CLAVE: ${{ secrets.FTP_CLAVE }}
-        run: |
-          $exe = Get-ChildItem instalador\Output\*.exe | Select-Object -First 1
-          $destino = "ftp://$($env:FTP_SERVIDOR)/software/updates/salas/dev/"
-          curl.exe --fail --ssl-reqd --ftp-create-dirs -T $exe.FullName -u "$($env:FTP_USUARIO):$($env:FTP_CLAVE)" "$destino$($exe.Name)"
-          "version=0.1.0`ninstalador=https://serviciosderadio.com/software/updates/salas/dev/$($exe.Name)" |
-            Out-File -Encoding ascii version.txt
-          curl.exe --fail --ssl-reqd -T version.txt -u "$($env:FTP_USUARIO):$($env:FTP_CLAVE)" "$($destino)version.txt"
-
       - uses: actions/upload-artifact@v4
         with:
           name: instalador
