@@ -24,8 +24,8 @@ CloseApplications=yes
 RestartApplications=no
 
 [Files]
-Source: "build\Release\{#MiExe}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "build\Release\*.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "..\build\Release\{#MiExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\build\Release\*.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]
 Name: "{group}\{#MiApp}"; Filename: "{app}\{#MiExe}"
