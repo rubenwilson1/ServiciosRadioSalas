@@ -1,6 +1,6 @@
 # Salas de Servicios de Radio
 
-Diseño v0.8, 31 de diciembre de 2026
+Diseño v0.9, 31 de diciembre de 2026
 
 ## Lo que pediste
 
@@ -47,6 +47,16 @@ Los archivos van por trozos, no de una pieza: el emisor abre el envío, manda tr
 Cada cuenta tiene su cuota, 20 MB por defecto, y el administrador la cambia en megas. El consumo se descuenta al cerrar el envío y queda guardado con la cuenta.
 
 Si el destinatario está desconectado, el mensaje o el archivo se guarda en el servidor y se entrega cuando entra, una sola vez. La cola está en disco: sobrevive a un reinicio del servidor.
+
+## El invitado web
+
+Decidido: desde la web se entra a la sala con el enlace, y se puede hablar y escuchar desde el navegador, no solo descargar la aplicación. Tiene que ser accesible con NVDA.
+
+Cómo se hace: el navegador usa WebRTC, que es lo que hablan todos, y el servidor traduce en el borde entre WebRTC y el audio de la sala (PCM o MP3). El usuario no nota nada; para él es una página con su nombre, un botón de hablar y la lista de quienes están.
+
+Lo accesible se cuida como en sus programas: botones y campos normales, etiquetas que NVDA lea, el foco donde toca, sin trampas de teclado y sin avisos que no hagan falta.
+
+Esto añade una pieza al servidor que todavía no existe: la puerta WebRTC. Es la siguiente después de la aplicación de Windows.
 
 ## Chat
 
@@ -116,7 +126,7 @@ El chat de las emisoras que planeamos el 18 de diciembre (puerto 9000) y esta pl
 
 ## Decisiones que son tuyas
 
-1. Voz del invitado web, que es lo único que queda por decidir del audio. Opción A: WebRTC con Opus solo en el borde web, y el servidor traduce al códec de la sala. El invitado no nota nada, la latencia es baja y el trabajo extra cae en el servidor. Opción B: el audio de la sala dentro del navegador, por WebSocket, con más latencia y más carga en el navegador del invitado. Yo recomiendo la A. Entre aplicaciones, sea PCM o MP3, no cambia nada.
+1. Voz del invitado web: ya decidido, entra y habla desde el navegador con WebRTC en el borde y traducción en el servidor.
 2. Un solo servicio Salas con el chat de las emisoras, o dos servicios separados.
 3. Dominio y máquina: salas.serviciosderadio.com en un VPS nuevo, como hicimos con Broadcaster Cloud, o en el VPS de pruebas.
 4. Salas públicas: directorio abierto a cualquiera que tenga la aplicación, o solo cuentas de tus emisoras y clientes.
