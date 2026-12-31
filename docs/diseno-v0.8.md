@@ -1,6 +1,6 @@
 # Salas de Servicios de Radio
 
-Diseño v0.7, 31 de diciembre de 2026
+Diseño v0.8, 31 de diciembre de 2026
 
 ## Lo que pediste
 
@@ -62,6 +62,8 @@ El chat viaja por el mismo canal de control que las órdenes, así que no necesi
 Produce direcciones con esta forma:
 
 https://salas.serviciosderadio.com/s/nombre-de-la-sala?t=...
+
+Cada enlace sale de dos formas: la web, que empieza por https, y la de la aplicación, que empieza por salas://. Si el usuario tiene la aplicación instalada, el enlace abre la aplicación; si no la tiene, cae en la web.
 
 El enlace lleva dentro la sala, el rol de quien entra (invitado, moderador u oyente), la caducidad y un sello que el servidor comprueba sin necesidad de base de datos.
 

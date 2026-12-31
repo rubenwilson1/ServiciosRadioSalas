@@ -226,6 +226,9 @@ int main(int argc, char **argv) {
         while (!base_limpia.empty() && base_limpia.back() == '/') base_limpia.pop_back();
 
         std::cout << "enlace: " << base_limpia << "/s/" << sala << "?t=" << token << "\n";
+        // El mismo enlace en formato de aplicacion: si la tiene instalada, la abre;
+        // si no, el sistema cae en la web.
+        std::cout << "enlace-app: salas://sala/" << sala << "?t=" << token << "\n";
         std::cout << "sala: " << sala << "\n";
         std::cout << "rol: " << rol_nombre(d.rol) << "\n";
         std::cout << "modo: " << modo_nombre(d.modo) << "\n";
