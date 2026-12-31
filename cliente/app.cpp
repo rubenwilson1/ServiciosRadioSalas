@@ -46,7 +46,7 @@ public:
         botonCrear_ = new wxButton(panel, wxID_ANY, "Crear sala");
         botonCrear_->Bind(wxEVT_BUTTON, &VentanaSalas::AlCrearSala, this);
         botonListar_ = new wxButton(panel, wxID_ANY, "Actualizar lista");
-        botonListar_->Bind(wxEVT_BUTTON, &VentanaSalas::AlListar, this);
+        botonListar_->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { AlListar(); });
         auto *columnaBotones = new wxBoxSizer(wxVERTICAL);
         columnaBotones->Add(botonUnirse_, 0, wxEXPAND | wxALL, 4);
         columnaBotones->Add(botonCrear_, 0, wxEXPAND | wxALL, 4);
@@ -103,10 +103,10 @@ private:
             return;
         }
         estado_->SetLabel("Conectado como " + usuario.GetValue());
-        AlListar(*static_cast<wxCommandEvent *>(nullptr));
+        AlListar();
     }
 
-    void AlListar(wxCommandEvent &) {
+    void AlListar() {
         if (!cliente_) return;
         salas_->Clear();
         for (auto &l : cliente_->listar()) salas_->Append(wxString::FromUTF8(l));
@@ -133,7 +133,7 @@ private:
             chat_->AppendText("No se pudo crear la sala\n");
             return;
         }
-        AlListar(*static_cast<wxCommandEvent *>(nullptr));
+        AlListar();
     }
 
     void AlEnviarChat(wxCommandEvent &) {
