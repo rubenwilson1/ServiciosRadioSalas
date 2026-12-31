@@ -917,7 +917,7 @@ void leer_audio(Servidor &s) {
     uint8_t buf[4096];
     sockaddr_in origen{};
     tam_socket largo = sizeof(origen);
-    int n = static_cast<int>(::recvfrom(s.fd_audio, buf, static_cast<int>(sizeof(buf)), 0,
+    int n = static_cast<int>(::recvfrom(s.fd_audio, reinterpret_cast<char *>(buf), static_cast<int>(sizeof(buf)), 0,
                            reinterpret_cast<sockaddr *>(&origen), &largo));
     if (n < static_cast<int>(CABECERA)) return;
     if (std::memcmp(buf, MAGIA, 4) != 0 || buf[4] != 1) return;
@@ -1009,7 +1009,7 @@ void mezclar_y_enviar(Servidor &s) {
                 escribir_u32(paquete + 8, m->sesion);
                 escribir_u32(paquete + 12, s.tick);
                 if (bytes > 0) std::memcpy(paquete + CABECERA, salida, static_cast<size_t>(bytes));
-                ::sendto(s.fd_audio, paquete, CABECERA + static_cast<size_t>(bytes), 0,
+                ::sendto(s.fd_audio, reinterpret_cast<const char *>(paquete), static_cast<int>(CABECERA + static_cast<size_t>(bytes)), 0,
                          reinterpret_cast<const sockaddr *>(&m->origen), sizeof(m->origen));
             }
             continue;
@@ -1047,7 +1047,7 @@ void mezclar_y_enviar(Servidor &s) {
             escribir_u32(paquete + 8, m->sesion);
             escribir_u32(paquete + 12, s.tick);
             std::memcpy(paquete + CABECERA, mezcla.data(), muestras * 2);
-            ::sendto(s.fd_audio, paquete, CABECERA + muestras * 2, 0,
+            ::sendto(s.fd_audio, reinterpret_cast<const char *>(paquete), static_cast<int>(CABECERA + muestras * 2), 0,
                      reinterpret_cast<const sockaddr *>(&m->origen), sizeof(m->origen));
         }
     }
