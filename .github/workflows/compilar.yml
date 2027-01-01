@@ -48,10 +48,10 @@ jobs:
       - name: Dependencias
         run: |
           sudo apt-get update
-          sudo apt-get install -y libmp3lame0 libmp3lame-dev
+          sudo apt-get install -y libmp3lame0 libmp3lame-dev libssl-dev
 
       - name: Compilar el servidor
-        run: make srsalas-servidor
+        run: make srsalas-servidor TLS=1
 
       - name: Paquete para VPS
         run: |

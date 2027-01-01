@@ -125,6 +125,11 @@ struct Servidor {
     socket_t fd_control = SOCKET_INVALIDO;
     socket_t fd_audio = SOCKET_INVALIDO;
     socket_t fd_web = SOCKET_INVALIDO;
+    std::string web_certificado;
+    std::string web_clave;
+#ifdef SRSALAS_TLS
+    TlsWeb tls;
+#endif
     uint16_t puerto_audio = 0;
     std::string secreto;
     size_t maximo_por_sala = 32;
@@ -1124,40 +1129,47 @@ void mezclar_y_enviar(Servidor &s) {
 void atender_web(Servidor &s) {
     sockaddr_in dir{};
     tam_socket largo = sizeof(dir);
-    socket_t cliente = ::accept(s.fd_web, reinterpret_cast<sockaddr *>(&dir), &largo);
-    if (cliente == SOCKET_INVALIDO) return;
-    PeticionHttp p = http_leer_peticion(cliente);
+    CanalHttp canal;
+    canal.fd = ::accept(s.fd_web, reinterpret_cast<sockaddr *>(&dir), &largo);
+    if (canal.fd == SOCKET_INVALIDO) return;
+#ifdef SRSALAS_TLS
+    if (!tls_aceptar(s.tls, canal)) {
+        canal_cerrar(canal);
+        return;
+    }
+#endif
+    PeticionHttp p = http_leer_peticion(canal);
 
     if (p.ruta == "/salud") {
-        http_responder(cliente, 200, "text/plain; charset=utf-8", "vale\n");
-        cerrar_socket(cliente);
+        http_responder(canal, 200, "text/plain; charset=utf-8", "vale\n");
+        canal_cerrar(canal);
         return;
     }
     if (p.ruta == "/activar") {
         std::string token = parametro(p.consulta, "t");
         std::string usuario;
         if (token.empty()) {
-            http_responder(cliente, 200, "text/html; charset=utf-8",
+            http_responder(canal, 200, "text/html; charset=utf-8",
                            pagina_html("Falta el enlace",
                                        "<p>Este enlace no trae el código de activación. "
                                        "Abre el enlace tal cual te llegó.</p>"));
         } else if (s.secreto.empty() ||
                    !verificar_token_activacion(s.secreto, token,
                                                static_cast<long long>(time(nullptr)), usuario)) {
-            http_responder(cliente, 200, "text/html; charset=utf-8",
+            http_responder(canal, 200, "text/html; charset=utf-8",
                            pagina_html("El enlace no vale",
                                        "<p>Este enlace de activación ha caducado o no es válido. "
                                        "Pide otro al administrador.</p>"));
         } else {
             auto it = s.cuentas.find(usuario);
             if (it == s.cuentas.end()) {
-                http_responder(cliente, 200, "text/html; charset=utf-8",
+                http_responder(canal, 200, "text/html; charset=utf-8",
                                pagina_html("Cuenta no encontrada",
                                            "<p>El enlace es bueno pero la cuenta ya no existe.</p>"));
             } else {
                 it->second.activada = true;
                 guardar_cuentas(s);
-                http_responder(cliente, 200, "text/html; charset=utf-8",
+                http_responder(canal, 200, "text/html; charset=utf-8",
                                pagina_html("Cuenta activada",
                                            "<p>La cuenta <strong>" + usuario +
                                                "</strong> ya está activada.</p>"
@@ -1165,21 +1177,21 @@ void atender_web(Servidor &s) {
                                                "contraseña.</p>"));
             }
         }
-        cerrar_socket(cliente);
+        canal_cerrar(canal);
         return;
     }
     if (p.ruta == "/" || p.ruta == "/index.html") {
-        http_responder(cliente, 200, "text/html; charset=utf-8",
+        http_responder(canal, 200, "text/html; charset=utf-8",
                        pagina_html("Servicios de Radio Talk",
                                    "<p>Salas de audio por internet. Se entra desde la aplicación "
                                    "de Windows o con el enlace de una sala.</p>"
                                    "<p>La página del invitado y el panel están en camino.</p>"));
-        cerrar_socket(cliente);
+        canal_cerrar(canal);
         return;
     }
-    http_responder(cliente, 404, "text/html; charset=utf-8",
+    http_responder(canal, 404, "text/html; charset=utf-8",
                    pagina_html("No está aquí", "<p>Esa dirección no existe.</p>"));
-    cerrar_socket(cliente);
+    canal_cerrar(canal);
 }
 
 bool abrir_control(Servidor &s, int puerto) {
@@ -1239,6 +1251,8 @@ int main(int argc, char **argv) {
         else if (a == "--spool") s.spool = argv[i + 1];
         else if (a == "--log") ruta_log = argv[i + 1];
         else if (a == "--web") puerto_web = std::atoi(argv[i + 1]);
+        else if (a == "--web-cert") s.web_certificado = argv[i + 1];
+        else if (a == "--web-clave") s.web_clave = argv[i + 1];
     }
     s.maximo_por_sala = maximo;
     if (!ruta_secreto.empty()) {
@@ -1259,10 +1273,28 @@ int main(int argc, char **argv) {
         std::cerr << "error: no puedo abrir la web en el puerto " << puerto_web << "\n";
         return 1;
     }
+    if (s.fd_web != SOCKET_INVALIDO && s.web_certificado.empty() != s.web_clave.empty()) {
+        std::cerr << "error: para el https hacen falta --web-cert y --web-clave\n";
+        return 2;
+    }
+#ifdef SRSALAS_TLS
+    if (s.fd_web != SOCKET_INVALIDO && !s.web_certificado.empty()) {
+        if (!tls_abrir(s.tls, s.web_certificado, s.web_clave)) {
+            std::cerr << "error: no puedo cargar el certificado " << s.web_certificado << "\n";
+            return 1;
+        }
+    }
+#else
+    if (s.fd_web != SOCKET_INVALIDO && !s.web_certificado.empty()) {
+        std::cerr << "error: este binario se compilo sin OpenSSL; no puede servir https\n";
+        return 1;
+    }
+#endif
     if (!abrir_audio(s, puerto_audio)) { std::cerr << "error: no puedo abrir el audio\n"; return 1; }
     std::cout << "srsalas-servidor escuchando: control " << puerto_control
               << ", audio " << s.puerto_audio;
-    if (s.fd_web != SOCKET_INVALIDO) std::cout << ", web " << puerto_web;
+    if (s.fd_web != SOCKET_INVALIDO)
+        std::cout << ", web " << puerto_web << (s.web_certificado.empty() ? "" : " (https)");
     std::cout << std::endl;
     anotar(ruta_log, "escuchando: control " + std::to_string(puerto_control) +
                          ", audio " + std::to_string(s.puerto_audio) +

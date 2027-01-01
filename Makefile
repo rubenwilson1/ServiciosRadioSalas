@@ -1,6 +1,13 @@
 CXX ?= g++
 CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra
 LIBS ?= -l:libmp3lame.so.0
+# El https de la web necesita OpenSSL. Con TLS=0 el servidor se compila sin el
+# (solo http), que es lo que hace falta en un equipo sin las cabeceras.
+TLS ?= 0
+ifeq ($(TLS),1)
+LIBS += -lssl -lcrypto
+CXXFLAGS += -DSRSALAS_TLS
+endif
 
 todo: srsalas-enlaces srsalas-servidor pruebas/cliente-falso pruebas/control pruebas/prueba-nucleo pruebas/prueba-audio
 

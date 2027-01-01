@@ -14,6 +14,10 @@
 #include <cstring>
 #include <string>
 
+#ifdef SRSALAS_TLS
+#include <openssl/ssl.h>
+#endif
+
 namespace salas {
 
 // Abre el puerto de la web. Devuelve false si no puede (puerto ocupado, etc.).
@@ -36,6 +40,63 @@ inline bool http_abrir(int puerto, socket_t &fd) {
         return false;
     }
     return true;
+}
+
+// Canal de la web: el socket de siempre y, cuando el servidor lleva
+// certificado, la sesion TLS por encima. Todo lo que lee y escribe la web pasa
+// por aqui, asi las paginas son las mismas con https y sin el.
+struct CanalHttp {
+    socket_t fd = SOCKET_INVALIDO;
+#ifdef SRSALAS_TLS
+    SSL *tls = nullptr;
+#endif
+};
+
+inline ssize_t canal_leer(CanalHttp &canal, char *datos, size_t largo) {
+#ifdef SRSALAS_TLS
+    if (canal.tls) {
+        int leidos = SSL_read(canal.tls, datos, static_cast<int>(largo));
+        if (leidos > 0) return leidos;
+        return SSL_get_error(canal.tls, leidos) == SSL_ERROR_ZERO_RETURN ? 0 : -1;
+    }
+#endif
+    return ::recv(canal.fd, datos, largo, 0);
+}
+
+#ifdef SRSALAS_TLS
+// Certificado y clave de la web. Se carga una vez al arrancar.
+struct TlsWeb {
+    SSL_CTX *contexto = nullptr;
+};
+
+inline bool tls_abrir(TlsWeb &tls, const std::string &certificado, const std::string &clave) {
+    tls.contexto = SSL_CTX_new(TLS_server_method());
+    if (!tls.contexto) return false;
+    SSL_CTX_set_min_proto_version(tls.contexto, TLS1_2_VERSION);
+    if (SSL_CTX_use_certificate_chain_file(tls.contexto, certificado.c_str()) != 1) return false;
+    if (SSL_CTX_use_PrivateKey_file(tls.contexto, clave.c_str(), SSL_FILETYPE_PEM) != 1) return false;
+    return SSL_CTX_check_private_key(tls.contexto) == 1;
+}
+
+inline bool tls_aceptar(TlsWeb &tls, CanalHttp &canal) {
+    if (!tls.contexto) return true;
+    canal.tls = SSL_new(tls.contexto);
+    if (!canal.tls) return false;
+    SSL_set_fd(canal.tls, static_cast<int>(canal.fd));
+    return SSL_accept(canal.tls) == 1;
+}
+#endif
+
+inline void canal_cerrar(CanalHttp &canal) {
+#ifdef SRSALAS_TLS
+    if (canal.tls) {
+        SSL_shutdown(canal.tls);
+        SSL_free(canal.tls);
+        canal.tls = nullptr;
+    }
+#endif
+    if (canal.fd != SOCKET_INVALIDO) cerrar_socket(canal.fd);
+    canal.fd = SOCKET_INVALIDO;
 }
 
 struct PeticionHttp {
@@ -71,12 +132,12 @@ inline std::string url_decodificar(const std::string &texto) {
 }
 
 // Lee la peticion (una peticion GET cabe en un paquete, pero se intenta tres veces).
-inline PeticionHttp http_leer_peticion(socket_t cliente) {
+inline PeticionHttp http_leer_peticion(CanalHttp &canal) {
     PeticionHttp p;
     std::string datos;
     char buf[4096];
     for (int intento = 0; intento < 3; ++intento) {
-        ssize_t n = ::recv(cliente, buf, sizeof(buf), 0);
+        ssize_t n = canal_leer(canal, buf, sizeof(buf));
         if (n <= 0) break;
         datos.append(buf, static_cast<size_t>(n));
         if (datos.find("\r\n\r\n") != std::string::npos || datos.size() > 8192) break;
@@ -112,7 +173,7 @@ inline std::string parametro(const std::string &consulta, const std::string &nom
     return std::string();
 }
 
-inline void http_responder(socket_t cliente, int codigo, const std::string &tipo,
+inline void http_responder(CanalHttp &canal, int codigo, const std::string &tipo,
                            const std::string &cuerpo) {
     const char *estado = "200 OK";
     if (codigo == 404) estado = "404 Not Found";
@@ -123,7 +184,14 @@ inline void http_responder(socket_t cliente, int codigo, const std::string &tipo
                        "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n" + cuerpo;
     size_t enviado = 0;
     while (enviado < todo.size()) {
-        ssize_t n = ::send(cliente, todo.data() + enviado, todo.size() - enviado, SIN_SIGPIPE);
+        ssize_t n;
+#ifdef SRSALAS_TLS
+        if (canal.tls)
+            n = SSL_write(canal.tls, todo.data() + enviado,
+                          static_cast<int>(todo.size() - enviado));
+        else
+#endif
+            n = ::send(canal.fd, todo.data() + enviado, todo.size() - enviado, SIN_SIGPIPE);
         if (n <= 0) break;
         enviado += static_cast<size_t>(n);
     }

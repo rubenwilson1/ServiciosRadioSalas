@@ -30,6 +30,9 @@ PUERTO_AUDIO=9445
 PUERTO_WEB=9446
 BASE_URL="https://talk.serviciosderadio.com"
 MAXIMO_POR_SALA=32
+# Carpeta de letsencrypt con el certificado de la web. Vacia = la web va sin
+# https (solo http, para pruebas dentro de la propia maquina).
+CERT_ORIGEN=""
 if [ -f "$AQUI/servidor.conf" ]; then
     # shellcheck disable=SC1090
     . "$AQUI/servidor.conf"
@@ -127,6 +130,10 @@ PUERTO_AUDIO=$PUERTO_AUDIO
 PUERTO_WEB=$PUERTO_WEB
 BASE_URL="$BASE_URL"
 MAXIMO_POR_SALA=$MAXIMO_POR_SALA
+# Carpeta de letsencrypt con fullchain.pem y privkey.pem para servir la web por
+# https. Vacia = sin https. Ejemplo:
+#   CERT_ORIGEN=/etc/letsencrypt/live/talk.serviciosderadio.com
+CERT_ORIGEN="$CERT_ORIGEN"
 CONF_FIN
     chmod 644 "$CONF/servidor.conf"
     echo "   configuracion escrita en $CONF/servidor.conf"
@@ -135,6 +142,37 @@ else
     # shellcheck disable=SC1091
     . "$CONF/servidor.conf"
     echo "   configuracion existente respetada ($CONF/servidor.conf)"
+fi
+
+# La web por https: el servicio va con su propio usuario y no puede leer las
+# claves de letsencrypt (que son solo de root), asi que se copian a la carpeta
+# de configuracion y se le da el grupo del servicio.
+EXTRA_WEB=""
+if [ -n "$CERT_ORIGEN" ]; then
+    if [ ! -f "$CERT_ORIGEN/fullchain.pem" ] || [ ! -f "$CERT_ORIGEN/privkey.pem" ]; then
+        echo "   AVISO: no encuentro el certificado en $CERT_ORIGEN; la web ira sin https."
+    else
+        mkdir -p "$CONF/tls"
+        cp -f "$CERT_ORIGEN/fullchain.pem" "$CONF/tls/web-cert.pem"
+        cp -f "$CERT_ORIGEN/privkey.pem" "$CONF/tls/web-clave.pem"
+        chown -R root:"$USUARIO" "$CONF/tls"
+        chmod 640 "$CONF/tls/web-cert.pem" "$CONF/tls/web-clave.pem"
+        EXTRA_WEB="--web-cert $CONF/tls/web-cert.pem --web-clave $CONF/tls/web-clave.pem"
+        # Cuando certbot renueve, que copie el certificado nuevo y reinicie.
+        mkdir -p /etc/letsencrypt/renewal-hooks/deploy
+        cat > /etc/letsencrypt/renewal-hooks/deploy/sdr-talk-certificado.sh <<HOOK_FIN
+#!/bin/sh
+# Copia el certificado renovado y reinicia el servidor de Talk.
+set -e
+cp -f "$CERT_ORIGEN/fullchain.pem" "$CONF/tls/web-cert.pem"
+cp -f "$CERT_ORIGEN/privkey.pem" "$CONF/tls/web-clave.pem"
+chown root:"$USUARIO" "$CONF/tls/web-cert.pem" "$CONF/tls/web-clave.pem"
+chmod 640 "$CONF/tls/web-cert.pem" "$CONF/tls/web-clave.pem"
+systemctl restart $SERVICIO
+HOOK_FIN
+        chmod 755 /etc/letsencrypt/renewal-hooks/deploy/sdr-talk-certificado.sh
+        echo "   web por https con el certificado de $CERT_ORIGEN"
+    fi
 fi
 
 echo "5. Servicio del sistema"
@@ -149,7 +187,7 @@ Type=simple
 User=$USUARIO
 Group=$USUARIO
 WorkingDirectory=$DATOS
-ExecStart=$DESTINO/$BINARIO --control $PUERTO_CONTROL --audio $PUERTO_AUDIO --secreto-file $CONF/clave-enlaces --admin-file $CONF/clave-administracion --cuentas-file $DATOS/cuentas.txt --spool $DATOS/spool --log $DATOS/servidor.log --base-url $BASE_URL --maximo-por-sala $MAXIMO_POR_SALA --web $PUERTO_WEB
+ExecStart=$DESTINO/$BINARIO --control $PUERTO_CONTROL --audio $PUERTO_AUDIO --secreto-file $CONF/clave-enlaces --admin-file $CONF/clave-administracion --cuentas-file $DATOS/cuentas.txt --spool $DATOS/spool --log $DATOS/servidor.log --base-url $BASE_URL --maximo-por-sala $MAXIMO_POR_SALA --web $PUERTO_WEB $EXTRA_WEB
 Restart=always
 RestartSec=3
 LimitNOFILE=4096
@@ -184,12 +222,18 @@ echo
 echo "  Puerto de control (TCP): $PUERTO_CONTROL"
 echo "  Puerto de audio (UDP):   $PUERTO_AUDIO"
 echo "  Web (TCP):               $PUERTO_WEB  (solo accesible si se abre en el cortafuegos)"
+if [ -n "$EXTRA_WEB" ]; then
+    echo "  Web por https:           si (certificado de $CERT_ORIGEN)"
+else
+    echo "  Web por https:           no"
+fi
 echo "  Datos y cuentas:         $DATOS"
 echo "  Configuracion:           $CONF/servidor.conf"
 echo
 echo "Si la VPS tiene cortafuegos, hay que abrir los dos puertos. Con ufw:"
 echo "  ufw allow $PUERTO_CONTROL/tcp"
 echo "  ufw allow $PUERTO_AUDIO/udp"
+echo "  ufw allow $PUERTO_WEB/tcp     (solo si se quiere la web desde fuera)"
 echo
 if [ -f "$DATOS/admin-inicial.txt" ]; then
     echo "Cuenta de administrador de este servidor (apuntala):"
