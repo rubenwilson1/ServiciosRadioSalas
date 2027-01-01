@@ -1,6 +1,6 @@
 # Estado de Servicios de Radio Talk
 
-Actualizado el 1 de enero de 2027, versión 0.4.1.
+Actualizado el 1 de enero de 2027, versión 0.4.3.
 
 ## El nombre
 
@@ -72,13 +72,18 @@ está instalado:
   `/etc/sdr-talk/servidor.conf`), `desinstalar.sh` y un README con los pasos.
   Puerto de web reservado para la fase 2: el 9446 (el 8080 no vale en la VPS de
   pruebas, que tiene el 8010-8109 ocupado por Broadcaster Cloud).
+- **Web de la fase 2, empezada** (0.4.3): el propio servidor sirve HTTP en el
+  puerto de la web (9446). Hoy tiene `/activar?t=...` (activa la cuenta del
+  enlace del correo, con página propia), una portada y `/salud` para vigilar el
+  servicio. El audio del invitado irá por WebSocket con PCM (decisión del 1 de
+  enero), no por WebRTC.
 - **Servidor en la VPS de pruebas** (1 de enero): servicio `sdr-talk` en
   38.9.101.176 (`pruebas.serviciosderadio.com`), control TCP 9444 y audio UDP
   9445, con autoarranque. Comprobado desde fuera con dos clientes a la vez.
-  La dirección de los enlaces (`BASE_URL`) sigue siendo
-  `https://salas.serviciosderadio.com`, pendiente de decidir el dominio; el
-  README del paquete explica cómo cambiarla sin romper los enlaces ya
-  repartidos.
+  La dirección de los enlaces (`BASE_URL`) es ya
+  `https://talk.serviciosderadio.com`, el dominio que decidió Rubén el 1 de
+  enero; falta el registro A y el certificado para que la web funcione por
+  HTTPS.
   El instalador se puede repetir para actualizar sin tocar datos ni claves, y
   tiene `--compilar` para construir desde el código que va en el paquete si el
   binario no arranca en esa VPS. Es la **única** forma de tener el servidor:

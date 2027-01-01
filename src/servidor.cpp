@@ -39,6 +39,7 @@
 //   SALIR                           -> ADIOST
 
 #include "comun.h"
+#include "http.h"
 #ifdef SRSALAS_SIN_MP3
 #include "mp3-nulo.h"
 #else
@@ -123,6 +124,7 @@ struct Transferencia {
 struct Servidor {
     socket_t fd_control = SOCKET_INVALIDO;
     socket_t fd_audio = SOCKET_INVALIDO;
+    socket_t fd_web = SOCKET_INVALIDO;
     uint16_t puerto_audio = 0;
     std::string secreto;
     size_t maximo_por_sala = 32;
@@ -1117,6 +1119,69 @@ void mezclar_y_enviar(Servidor &s) {
     }
 }
 
+// Atiende una peticion de la web. Hoy: activar la cuenta del enlace del correo,
+// una pagina de presentacion y una sonda de salud para vigilar el servicio.
+void atender_web(Servidor &s) {
+    sockaddr_in dir{};
+    tam_socket largo = sizeof(dir);
+    socket_t cliente = ::accept(s.fd_web, reinterpret_cast<sockaddr *>(&dir), &largo);
+    if (cliente == SOCKET_INVALIDO) return;
+    PeticionHttp p = http_leer_peticion(cliente);
+
+    if (p.ruta == "/salud") {
+        http_responder(cliente, 200, "text/plain; charset=utf-8", "vale\n");
+        cerrar_socket(cliente);
+        return;
+    }
+    if (p.ruta == "/activar") {
+        std::string token = parametro(p.consulta, "t");
+        std::string usuario;
+        if (token.empty()) {
+            http_responder(cliente, 200, "text/html; charset=utf-8",
+                           pagina_html("Falta el enlace",
+                                       "<p>Este enlace no trae el código de activación. "
+                                       "Abre el enlace tal cual te llegó.</p>"));
+        } else if (s.secreto.empty() ||
+                   !verificar_token_activacion(s.secreto, token,
+                                               static_cast<long long>(time(nullptr)), usuario)) {
+            http_responder(cliente, 200, "text/html; charset=utf-8",
+                           pagina_html("El enlace no vale",
+                                       "<p>Este enlace de activación ha caducado o no es válido. "
+                                       "Pide otro al administrador.</p>"));
+        } else {
+            auto it = s.cuentas.find(usuario);
+            if (it == s.cuentas.end()) {
+                http_responder(cliente, 200, "text/html; charset=utf-8",
+                               pagina_html("Cuenta no encontrada",
+                                           "<p>El enlace es bueno pero la cuenta ya no existe.</p>"));
+            } else {
+                it->second.activada = true;
+                guardar_cuentas(s);
+                http_responder(cliente, 200, "text/html; charset=utf-8",
+                               pagina_html("Cuenta activada",
+                                           "<p>La cuenta <strong>" + usuario +
+                                               "</strong> ya está activada.</p>"
+                                               "<p>Entra en la aplicación con tu usuario y tu "
+                                               "contraseña.</p>"));
+            }
+        }
+        cerrar_socket(cliente);
+        return;
+    }
+    if (p.ruta == "/" || p.ruta == "/index.html") {
+        http_responder(cliente, 200, "text/html; charset=utf-8",
+                       pagina_html("Servicios de Radio Talk",
+                                   "<p>Salas de audio por internet. Se entra desde la aplicación "
+                                   "de Windows o con el enlace de una sala.</p>"
+                                   "<p>La página del invitado y el panel están en camino.</p>"));
+        cerrar_socket(cliente);
+        return;
+    }
+    http_responder(cliente, 404, "text/html; charset=utf-8",
+                   pagina_html("No está aquí", "<p>Esa dirección no existe.</p>"));
+    cerrar_socket(cliente);
+}
+
 bool abrir_control(Servidor &s, int puerto) {
     s.fd_control = ::socket(AF_INET, SOCK_STREAM, 0);
     if (s.fd_control == SOCKET_INVALIDO) return false;
@@ -1153,6 +1218,7 @@ int main(int argc, char **argv) {
     std::string ruta_log;
     int puerto_control = 9444;
     int puerto_audio = 9445;
+    int puerto_web = 0;   // 0 = sin web
     std::string ruta_secreto;
     size_t maximo = 32;
 
@@ -1172,6 +1238,7 @@ int main(int argc, char **argv) {
         else if (a == "--base-url") s.base_url = argv[i + 1];
         else if (a == "--spool") s.spool = argv[i + 1];
         else if (a == "--log") ruta_log = argv[i + 1];
+        else if (a == "--web") puerto_web = std::atoi(argv[i + 1]);
     }
     s.maximo_por_sala = maximo;
     if (!ruta_secreto.empty()) {
@@ -1188,9 +1255,15 @@ int main(int argc, char **argv) {
     cargar_salas(s);
 
     if (!abrir_control(s, puerto_control)) { std::cerr << "error: no puedo abrir el control\n"; return 1; }
+    if (puerto_web > 0 && !http_abrir(puerto_web, s.fd_web)) {
+        std::cerr << "error: no puedo abrir la web en el puerto " << puerto_web << "\n";
+        return 1;
+    }
     if (!abrir_audio(s, puerto_audio)) { std::cerr << "error: no puedo abrir el audio\n"; return 1; }
     std::cout << "srsalas-servidor escuchando: control " << puerto_control
-              << ", audio " << s.puerto_audio << std::endl;
+              << ", audio " << s.puerto_audio;
+    if (s.fd_web != SOCKET_INVALIDO) std::cout << ", web " << puerto_web;
+    std::cout << std::endl;
     anotar(ruta_log, "escuchando: control " + std::to_string(puerto_control) +
                          ", audio " + std::to_string(s.puerto_audio) +
                          ", cuentas " + s.ruta_cuentas + ", spool " + s.spool);
@@ -1200,6 +1273,8 @@ int main(int argc, char **argv) {
         std::vector<pollfd> fds;
         fds.push_back({s.fd_control, POLLIN, 0});
         fds.push_back({s.fd_audio, POLLIN, 0});
+        if (s.fd_web != SOCKET_INVALIDO) fds.push_back({s.fd_web, POLLIN, 0});
+        size_t primero_miembro = fds.size();
         for (auto &par : s.miembros) fds.push_back({par.first, POLLIN, 0});
 
         auto ahora = std::chrono::steady_clock::now();
@@ -1222,8 +1297,9 @@ int main(int argc, char **argv) {
             }
         }
         if (fds[1].revents & POLLIN) leer_audio(s);
+        if (s.fd_web != SOCKET_INVALIDO && (fds[2].revents & POLLIN)) atender_web(s);
 
-        for (size_t i = 2; i < fds.size(); ++i) {
+        for (size_t i = primero_miembro; i < fds.size(); ++i) {
             if (!(fds[i].revents & (POLLIN | POLLHUP | POLLERR))) continue;
             auto it = s.miembros.find(fds[i].fd);
             if (it == s.miembros.end()) continue;

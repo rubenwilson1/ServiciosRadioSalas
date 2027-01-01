@@ -22,8 +22,8 @@ cerca() { # nombre, esperado, obtenido, margen
 pkill -f 'srsalas-servidor --control' 2>/dev/null
 CUENTAS=$(mktemp)
 SPOOL=$(mktemp -d)
-"$BIN" --control $CONTROL --audio $AUDIO --secreto-file "$SECRETO" --admin clave-admin-de-prueba \
-    --cuentas-file "$CUENTAS" --spool "$SPOOL" > "$LOG" 2>&1 &
+"$BIN" --control $CONTROL --audio $AUDIO --web 19446 --secreto-file "$SECRETO" \
+    --admin clave-admin-de-prueba --cuentas-file "$CUENTAS" --spool "$SPOOL" > "$LOG" 2>&1 &
 SRV=$!
 for i in $(seq 1 50); do grep -q escuchando "$LOG" && break; sleep 0.1; done
 trap 'kill $SRV 2>/dev/null; rm -f "$SECRETO" "$LOG" "$CUENTAS"; rm -rf "$SPOOL"' EXIT
@@ -65,6 +65,21 @@ printf '%s\n' "$SIN_PERMISO" | grep -q 'ERROR sin-permiso' \
     && ok "sin ser moderador no se generan enlaces" || mal "permiso de enlace: $SIN_PERMISO"
 
 campo() { printf '%s\n' "$1" | sed -n "s/.*$2=\([0-9-]*\).*/\1/p"; }
+
+echo "0c. La web activa la cuenta desde el enlace del correo"
+SALUD=$(curl -s http://127.0.0.1:19446/salud)
+[ "$SALUD" = "vale" ] && ok "la web responde en /salud" || mal "salud: $SALUD"
+ALTA_WEB=$("$CTL" --control 127.0.0.1:$CONTROL --line "HOLA 1" --line "ADMIN clave-admin-de-prueba" \
+    --line "ALTA web clave-web usuario" --esperar 200)
+TOKEN_WEB=$(printf '%s\n' "$ALTA_WEB" | sed -n 's/.*activar?t=//p' | head -1)
+SIN_WEB=$("$CTL" --control 127.0.0.1:$CONTROL --line "HOLA 1" --line "ENTRAR web clave-web" --esperar 200)
+printf '%s\n' "$SIN_WEB" | grep -q 'cuenta-sin-activar' && ok "antes del enlace, la cuenta no entra" || mal "entro sin activar: $SIN_WEB"
+PAGINA=$(curl -s "http://127.0.0.1:19446/activar?t=$TOKEN_WEB")
+printf '%s\n' "$PAGINA" | grep -q 'Cuenta activada' && ok "la página dice que la cuenta quedó activada" || mal "página: $PAGINA"
+CON_WEB=$("$CTL" --control 127.0.0.1:$CONTROL --line "HOLA 1" --line "ENTRAR web clave-web" --esperar 200)
+printf '%s\n' "$CON_WEB" | grep -q '^BIEN web' && ok "después del enlace, la cuenta entra" || mal "no entra tras activar: $CON_WEB"
+MALA=$(curl -s "http://127.0.0.1:19446/activar?t=inventado")
+printf '%s\n' "$MALA" | grep -q 'El enlace no vale' && ok "un enlace inventado no activa nada" || mal "enlace falso: $MALA"
 
 echo "1. Dos personas en una sala: cada una oye a la otra y no a si misma"
 "$CLI" --control 127.0.0.1:$CONTROL --sala prueba --usuario ruben --clave clave-ruben --crear publica --codec pcm16 --amplitud 1000 --segundos 2 > /tmp/a.txt 2>&1 &

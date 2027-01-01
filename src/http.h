@@ -1,0 +1,145 @@
+// http.h - servidor HTTP minimo para la web de Servicios de Radio Talk.
+//
+// Sirve para lo que necesita la web de la fase 2 sin meter nginx ni PHP: la
+// activacion de cuentas, la pagina del invitado y el panel salen del mismo
+// programa que las salas. Aqui solo estan las piezas del protocolo HTTP; cada
+// pagina la escribe servidor.cpp.
+
+#pragma once
+
+#include "comun.h"
+#include "redes.h"
+
+#include <cstddef>
+#include <cstring>
+#include <string>
+
+namespace salas {
+
+// Abre el puerto de la web. Devuelve false si no puede (puerto ocupado, etc.).
+inline bool http_abrir(int puerto, socket_t &fd) {
+    fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    if (fd == SOCKET_INVALIDO) return false;
+    opcion_socket(fd, SOL_SOCKET, SO_REUSEADDR, 1);
+    sockaddr_in dir{};
+    dir.sin_family = AF_INET;
+    dir.sin_addr.s_addr = htonl(INADDR_ANY);
+    dir.sin_port = htons(static_cast<uint16_t>(puerto));
+    if (::bind(fd, reinterpret_cast<sockaddr *>(&dir), static_cast<int>(sizeof(dir))) != 0) {
+        cerrar_socket(fd);
+        fd = SOCKET_INVALIDO;
+        return false;
+    }
+    if (::listen(fd, 32) != 0) {
+        cerrar_socket(fd);
+        fd = SOCKET_INVALIDO;
+        return false;
+    }
+    return true;
+}
+
+struct PeticionHttp {
+    std::string metodo;
+    std::string ruta;
+    std::string consulta;
+};
+
+inline std::string url_decodificar(const std::string &texto) {
+    std::string salida;
+    for (size_t i = 0; i < texto.size(); ++i) {
+        if (texto[i] == '+') {
+            salida.push_back(' ');
+        } else if (texto[i] == '%' && i + 2 < texto.size()) {
+            auto valor = [](char c) -> int {
+                if (c >= '0' && c <= '9') return c - '0';
+                if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+                if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+                return -1;
+            };
+            int alto = valor(texto[i + 1]), bajo = valor(texto[i + 2]);
+            if (alto >= 0 && bajo >= 0) {
+                salida.push_back(static_cast<char>(alto * 16 + bajo));
+                i += 2;
+            } else {
+                salida.push_back(texto[i]);
+            }
+        } else {
+            salida.push_back(texto[i]);
+        }
+    }
+    return salida;
+}
+
+// Lee la peticion (una peticion GET cabe en un paquete, pero se intenta tres veces).
+inline PeticionHttp http_leer_peticion(socket_t cliente) {
+    PeticionHttp p;
+    std::string datos;
+    char buf[4096];
+    for (int intento = 0; intento < 3; ++intento) {
+        ssize_t n = ::recv(cliente, buf, sizeof(buf), 0);
+        if (n <= 0) break;
+        datos.append(buf, static_cast<size_t>(n));
+        if (datos.find("\r\n\r\n") != std::string::npos || datos.size() > 8192) break;
+    }
+    size_t fin = datos.find("\r\n");
+    std::string linea = datos.substr(0, fin == std::string::npos ? datos.size() : fin);
+    size_t primero = linea.find(' ');
+    if (primero == std::string::npos) return p;
+    p.metodo = linea.substr(0, primero);
+    size_t segundo = linea.find(' ', primero + 1);
+    std::string destino = linea.substr(primero + 1,
+                                       segundo == std::string::npos ? std::string::npos
+                                                                    : segundo - primero - 1);
+    size_t interrogacion = destino.find('?');
+    p.ruta = destino.substr(0, interrogacion);
+    if (interrogacion != std::string::npos) p.consulta = destino.substr(interrogacion + 1);
+    return p;
+}
+
+// Valor de un parametro de la consulta (?a=1&b=2).
+inline std::string parametro(const std::string &consulta, const std::string &nombre) {
+    size_t pos = 0;
+    while (pos < consulta.size()) {
+        size_t fin = consulta.find('&', pos);
+        std::string trozo = consulta.substr(pos, fin == std::string::npos ? std::string::npos
+                                                                          : fin - pos);
+        size_t igual = trozo.find('=');
+        if (igual != std::string::npos && trozo.substr(0, igual) == nombre)
+            return url_decodificar(trozo.substr(igual + 1));
+        if (fin == std::string::npos) break;
+        pos = fin + 1;
+    }
+    return std::string();
+}
+
+inline void http_responder(socket_t cliente, int codigo, const std::string &tipo,
+                           const std::string &cuerpo) {
+    const char *estado = "200 OK";
+    if (codigo == 404) estado = "404 Not Found";
+    else if (codigo == 400) estado = "400 Bad Request";
+    else if (codigo == 405) estado = "405 Method Not Allowed";
+    std::string todo = "HTTP/1.1 " + std::string(estado) + "\r\nContent-Type: " + tipo +
+                       "\r\nContent-Length: " + std::to_string(cuerpo.size()) +
+                       "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n" + cuerpo;
+    size_t enviado = 0;
+    while (enviado < todo.size()) {
+        ssize_t n = ::send(cliente, todo.data() + enviado, todo.size() - enviado, SIN_SIGPIPE);
+        if (n <= 0) break;
+        enviado += static_cast<size_t>(n);
+    }
+}
+
+// Página sencilla y accesible: letra grande, sin adornos y sin nada que el lector
+// de pantalla tenga que saltarse.
+inline std::string pagina_html(const std::string &titulo, const std::string &cuerpo) {
+    return "<!DOCTYPE html>\n<html lang=\"es\">\n<head>\n<meta charset=\"utf-8\">\n"
+           "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
+           "<title>" + titulo + " - Servicios de Radio Talk</title>\n"
+           "<style>body{font-family:system-ui,sans-serif;font-size:1.25rem;line-height:1.6;"
+           "max-width:38rem;margin:2rem auto;padding:0 1rem;color:#111;background:#fff}"
+           "h1{font-size:1.8rem}a{color:#0b5}button,input{font-size:1.1rem;padding:.6rem;"
+           "margin:.3rem 0}label{display:block;margin-top:1rem}</style>\n</head>\n<body>\n"
+           "<h1>" + titulo + "</h1>\n" + cuerpo + "\n</body>\n</html>\n";
+}
+
+} // namespace salas

@@ -28,7 +28,7 @@ fi
 PUERTO_CONTROL=9444
 PUERTO_AUDIO=9445
 PUERTO_WEB=9446
-BASE_URL="https://salas.serviciosderadio.com"
+BASE_URL="https://talk.serviciosderadio.com"
 MAXIMO_POR_SALA=32
 if [ -f "$AQUI/servidor.conf" ]; then
     # shellcheck disable=SC1090
@@ -149,7 +149,7 @@ Type=simple
 User=$USUARIO
 Group=$USUARIO
 WorkingDirectory=$DATOS
-ExecStart=$DESTINO/$BINARIO --control $PUERTO_CONTROL --audio $PUERTO_AUDIO --secreto-file $CONF/clave-enlaces --admin-file $CONF/clave-administracion --cuentas-file $DATOS/cuentas.txt --spool $DATOS/spool --log $DATOS/servidor.log --base-url $BASE_URL --maximo-por-sala $MAXIMO_POR_SALA
+ExecStart=$DESTINO/$BINARIO --control $PUERTO_CONTROL --audio $PUERTO_AUDIO --secreto-file $CONF/clave-enlaces --admin-file $CONF/clave-administracion --cuentas-file $DATOS/cuentas.txt --spool $DATOS/spool --log $DATOS/servidor.log --base-url $BASE_URL --maximo-por-sala $MAXIMO_POR_SALA --web $PUERTO_WEB
 Restart=always
 RestartSec=3
 LimitNOFILE=4096
@@ -183,6 +183,7 @@ echo "Servidor de Servicios de Radio Talk instalado."
 echo
 echo "  Puerto de control (TCP): $PUERTO_CONTROL"
 echo "  Puerto de audio (UDP):   $PUERTO_AUDIO"
+echo "  Web (TCP):               $PUERTO_WEB  (solo accesible si se abre en el cortafuegos)"
 echo "  Datos y cuentas:         $DATOS"
 echo "  Configuracion:           $CONF/servidor.conf"
 echo
