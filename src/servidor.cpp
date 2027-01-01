@@ -188,6 +188,24 @@ std::string hex_aleatorio(size_t bytes) {
     return to_hex(reinterpret_cast<const uint8_t *>(raw.data()), raw.size());
 }
 
+// Caducidad de un enlace: 90m, 24h, 7d, 0 = sin caducidad (lo decide quien llama).
+bool duracion_segundos(const std::string &texto, long long &segundos) {
+    if (texto.size() < 2) return false;
+    char unidad = texto.back();
+    long long multiplicador = 0;
+    if (unidad == 's') multiplicador = 1;
+    else if (unidad == 'm') multiplicador = 60;
+    else if (unidad == 'h') multiplicador = 3600;
+    else if (unidad == 'd') multiplicador = 86400;
+    else return false;
+    std::string numero = texto.substr(0, texto.size() - 1);
+    if (numero.empty()) return false;
+    for (char c : numero)
+        if (c < '0' || c > '9') return false;
+    segundos = std::stoll(numero) * multiplicador;
+    return true;
+}
+
 std::string codigo_sala() {
     static const char *alf = "23456789abcdefghjkmnpqrtuvwxyz";
     std::random_device rd;
@@ -653,6 +671,39 @@ void atender_orden(Servidor &s, Miembro &m, const std::string &linea) {
                              std::to_string(sala->miembros.size()) + "dentro");
         }
         responder(m, "FIN");
+        return;
+    }
+    if (orden == "enlace") {
+        // El enlace lo firma el servidor: la aplicacion nunca ve el secreto.
+        if (p.size() < 4) { responder(m, "ERROR faltan-datos"); return; }
+        if (s.secreto.empty()) { responder(m, "ERROR sin-secreto"); return; }
+        std::string nombre = minusculas(p[1]);
+        auto it = s.salas.find(nombre);
+        if (it == s.salas.end()) { responder(m, "ERROR sala-no-existe"); return; }
+        if (!(m.administrador || (m.en_sala && m.sala == nombre && m.moderador))) {
+            responder(m, "ERROR sin-permiso");
+            return;
+        }
+        std::string rol = minusculas(p[2]);
+        char codigo_rol = rol == "invitado" ? 'i' : rol == "oyente" ? 'o' : rol == "moderador" ? 'm' : '\0';
+        if (codigo_rol == '\0') { responder(m, "ERROR rol-no-valido"); return; }
+        std::string caduca = minusculas(p[3]);
+        long long segundos = 0;
+        bool sin_caducidad = (caduca == "0" || caduca == "sin-caducidad" || caduca == "sin");
+        if (!sin_caducidad && !duracion_segundos(caduca, segundos)) {
+            responder(m, "ERROR caducidad-no-valida");
+            return;
+        }
+        DatosEnlace d;
+        d.sala = nombre;
+        d.rol = codigo_rol;
+        d.modo = it->second->publica ? 'p' : 'x';
+        d.exp = sin_caducidad ? 0 : static_cast<long long>(time(nullptr)) + segundos;
+        std::string token = crear_token(s.secreto, d, hex_aleatorio(6));
+        std::string base = s.base_url;
+        while (!base.empty() && base.back() == '/') base.pop_back();
+        responder(m, "BIEN enlace " + base + "/s/" + nombre + "?t=" + token + " salas://sala/" +
+                         nombre + "?t=" + token);
         return;
     }
     if (orden == "solicitudes") {

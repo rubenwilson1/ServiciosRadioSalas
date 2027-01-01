@@ -39,6 +39,13 @@ MODERAR <sala> <accion> <sesion|nombre>
 ESTADISTICAS
 : Una línea por sala: `EST <sala> <codec> <kbps>kbps-por-oyente <personas>dentro`, y termina con `FIN`.
 
+ENLACE <sala> <invitado|oyente|moderador> <caducidad>
+: Solo el administrador o un moderador de esa sala. El servidor firma el enlace
+  con su secreto, así que la aplicación nunca lo ve. La caducidad se escribe
+  como `1h`, `24h`, `7d` o `0` (sin caducidad). Responde
+  `BIEN enlace <url-web> <url-aplicacion>`, o `ERROR sin-permiso`,
+  `ERROR sin-secreto`, `ERROR rol-no-valido`, `ERROR caducidad-no-valida`.
+
 ENTRAR <usuario> <clave>
 : Entra con una cuenta registrada. Responde `BIEN <usuario> [administrador]` o `ERROR credenciales`, `ERROR cuenta-sin-activar`.
 

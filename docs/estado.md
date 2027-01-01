@@ -30,6 +30,14 @@ Actualizado el 1 de enero de 2027, versión 0.2.0.
   rellena con silencio en el hueco, en vez de un búfer fijo que se queda corto.
   Quien solo escucha manda un paquete en silencio cada 200 ms para que el
   servidor sepa su dirección y le mande la mezcla.
+- **Cuentas desde la aplicación** (nuevo en 0.2.0): el administrador da de alta
+  (la cuenta queda pendiente y se le muestra su enlace de activación para
+  copiarlo), activa o deja pendiente, da o quita el permiso para crear salas,
+  cambia la cuota y da de baja. Los demás usuarios no ven el botón.
+- **Enlace de invitación desde la aplicación** (nuevo en 0.2.0): el botón pide
+  al servidor el enlace de la sala en la que estás (rol y caducidad a elegir) y
+  lo enseña en un campo para copiarlo. Lo firma el servidor (`ENLACE` en el
+  protocolo), así que la aplicación no guarda el secreto.
 - **Instalador** con cliente y servidor, y canal de actualización en el
   registro.
 - **Compilación** en GitHub Actions y publicación de la compilación de
@@ -38,17 +46,13 @@ Actualizado el 1 de enero de 2027, versión 0.2.0.
 ## Lo siguiente, en orden
 
 1. **Probar el audio entre dos PCs**: es lo único que no se puede comprobar
-   desde aquí. Hace falta una segunda cuenta, y eso es el punto 2.
-2. **Gestión de cuentas en la aplicación**: alta, activación sin correo (el
-   administrador activa a mano), permiso para crear salas y cuotas.
-3. **Botón de enlace de invitación en la aplicación**, usando el generador que
-   ya existe (hoy es una herramienta de línea de órdenes).
-4. **Web**: página de la sala con invitado por WebRTC (entrar, hablar y
+   desde aquí. Ya se pueden crear las dos cuentas desde la aplicación.
+2. **Web**: página de la sala con invitado por WebRTC (entrar, hablar y
    escuchar en el navegador), accesible con NVDA; y el endpoint que activa una
    cuenta desde el enlace del correo (hoy el enlace apunta a
    `https://salas.serviciosderadio.com/activar?t=...`, que no existe).
-5. **Cliente Android** con TalkBack, mismas funciones.
-6. **Antes de producción**: cambiar el hash de contraseñas (hoy SHA-256 con
+3. **Cliente Android** con TalkBack, mismas funciones.
+4. **Antes de producción**: cambiar el hash de contraseñas (hoy SHA-256 con
    sal) por uno lento tipo PBKDF2; y decidir el despliegue real del servidor
    (hosting compartido no sirve para TCP/UDP arbitrarios: hace falta VPS).
 

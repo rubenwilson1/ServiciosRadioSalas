@@ -55,8 +55,11 @@ public:
         if (!orden("ENTRAR " + usuario + " " + clave, respuesta_)) return false;
         if (respuesta_.rfind("BIEN", 0) != 0) return false;
         usuario_ = usuario;
+        administrador_ = respuesta_.find(" administrador") != std::string::npos;
         return true;
     }
+
+    bool administrador() const { return administrador_; }
 
     bool crear(const std::string &sala, bool publica, const std::string &codec = "pcm16e",
                const std::string &codigo = "") {
@@ -88,6 +91,74 @@ public:
             salas.push_back(l);
         }
         return salas;
+    }
+
+    // ---------- cuentas (solo el administrador) ----------
+
+    // Alta de una cuenta. La cuenta queda pendiente y devuelve su enlace de activacion.
+    bool alta(const std::string &usuario, const std::string &clave, bool administrador,
+              std::string &enlace) {
+        enlace.clear();
+        if (!orden("ALTA " + usuario + " " + clave +
+                       (administrador ? " administrador" : " usuario"),
+                   respuesta_))
+            return false;
+        if (respuesta_.rfind("BIEN", 0) != 0) return false;
+        size_t pos = respuesta_.find("activar ");
+        if (pos != std::string::npos) enlace = respuesta_.substr(pos + 8);
+        return true;
+    }
+
+    bool estado(const std::string &usuario, bool activada) {
+        return orden("ESTADO " + usuario + " " + (activada ? "activada" : "pendiente"),
+                     respuesta_) &&
+               respuesta_.rfind("BIEN", 0) == 0;
+    }
+
+    bool permiso(const std::string &usuario, bool crear) {
+        return orden("PERMISO " + usuario + " " + (crear ? "crear" : "no-crear"), respuesta_) &&
+               respuesta_.rfind("BIEN", 0) == 0;
+    }
+
+    bool cuota(const std::string &usuario, int megas) {
+        return orden("CUOTA " + usuario + " " + std::to_string(megas), respuesta_) &&
+               respuesta_.rfind("BIEN", 0) == 0;
+    }
+
+    bool baja(const std::string &usuario) {
+        return orden("BAJA " + usuario, respuesta_) && respuesta_.rfind("BIEN", 0) == 0;
+    }
+
+    // Lista de cuentas, una linea por cuenta tal como las manda el servidor.
+    std::vector<std::string> cuentas() {
+        std::vector<std::string> lista;
+        if (!orden("CUENTAS", respuesta_)) return lista;
+        if (respuesta_.rfind("ERROR", 0) == 0) return lista;
+        if (respuesta_ == "FIN") return lista;
+        lista.push_back(respuesta_);
+        std::string linea;
+        while (leer_linea(linea, 3000)) {
+            if (linea == "FIN") break;
+            lista.push_back(linea);
+        }
+        return lista;
+    }
+
+    // ---------- enlaces ----------
+
+    // Pide al servidor el enlace de invitacion de una sala. El servidor lo firma
+    // con su secreto, asi que la aplicacion no necesita tenerlo.
+    bool enlace(const std::string &sala, const std::string &rol, const std::string &caduca,
+                std::string &web, std::string &aplicacion) {
+        web.clear();
+        aplicacion.clear();
+        if (!orden("ENLACE " + sala + " " + rol + " " + caduca, respuesta_)) return false;
+        if (respuesta_.rfind("BIEN", 0) != 0) return false;
+        auto p = trocear(respuesta_);  // BIEN enlace <web> <aplicacion>
+        if (p.size() < 4) return false;
+        web = p[2];
+        aplicacion = p[3];
+        return true;
     }
 
     bool chat(const std::string &texto) { return orden("CHAT " + texto, respuesta_); }
@@ -175,6 +246,7 @@ public:
     }
 
     uint32_t sesion() const { return sesion_; }
+    const std::string &ultima_respuesta() const { return respuesta_; }
     const std::string &codec() const { return codec_; }
 
 private:
@@ -231,6 +303,7 @@ private:
     uint32_t secuencia_ = 0;
     std::string host_;
     std::string usuario_;
+    bool administrador_ = false;
     std::string sala_;
     std::string codec_ = "pcm16e";
     std::string resto_;

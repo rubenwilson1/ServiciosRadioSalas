@@ -16,6 +16,7 @@
 #include <wx/filename.h>
 #include <wx/timer.h>
 #include <wx/stdpaths.h>
+#include <wx/numdlg.h>
 #include <wx/tglbtn.h>
 #include <wx/utils.h>
 
@@ -40,6 +41,250 @@ using namespace salas;
 // Los textos con acentos se pasan siempre por aqui: asi NVDA los lee bien
 // aunque el fuente vaya en UTF-8.
 static wxString U8(const char *texto) { return wxString::FromUTF8(texto); }
+
+// Parte una linea del servidor por los espacios, como hace el nucleo.
+static std::vector<std::string> Partir(const std::string &linea) {
+    std::vector<std::string> partes;
+    std::string actual;
+    for (char c : linea) {
+        if (c == ' ') {
+            if (!actual.empty()) {
+                partes.push_back(actual);
+                actual.clear();
+            }
+        } else {
+            actual.push_back(c);
+        }
+    }
+    if (!actual.empty()) partes.push_back(actual);
+    return partes;
+}
+
+// Enlace de invitacion de la sala: se lo pide al servidor, que es quien lo firma.
+class DialogoEnlace : public wxDialog {
+public:
+    DialogoEnlace(wxWindow *padre, Cliente *cliente, const std::string &sala)
+        : wxDialog(padre, wxID_ANY, U8("Enlace de invitación"), wxDefaultPosition,
+                   wxSize(720, 460)),
+          cliente_(cliente), sala_(sala) {
+        auto *vertical = new wxBoxSizer(wxVERTICAL);
+
+        auto *filaRol = new wxBoxSizer(wxHORIZONTAL);
+        filaRol->Add(new wxStaticText(this, wxID_ANY, U8("Quién entra")), 0,
+                     wxALIGN_CENTER_VERTICAL | wxALL, 6);
+        rol_ = new wxChoice(this, wxID_ANY);
+        rol_->Append(U8("invitado: entra, habla y escucha"));
+        rol_->Append(U8("oyente: solo escucha"));
+        rol_->Append(U8("moderador: manda en la sala"));
+        rol_->SetSelection(0);
+        filaRol->Add(rol_, 1, wxEXPAND | wxALL, 6);
+        vertical->Add(filaRol, 0, wxEXPAND);
+
+        auto *filaCaduca = new wxBoxSizer(wxHORIZONTAL);
+        filaCaduca->Add(new wxStaticText(this, wxID_ANY, U8("Caduca")), 0,
+                        wxALIGN_CENTER_VERTICAL | wxALL, 6);
+        caduca_ = new wxChoice(this, wxID_ANY);
+        caduca_->Append(U8("en 1 hora"));
+        caduca_->Append(U8("en 24 horas"));
+        caduca_->Append(U8("en 7 días"));
+        caduca_->Append(U8("sin caducidad"));
+        caduca_->SetSelection(1);
+        filaCaduca->Add(caduca_, 1, wxEXPAND | wxALL, 6);
+        vertical->Add(filaCaduca, 0, wxEXPAND);
+
+        auto *generar = new wxButton(this, wxID_ANY, U8("Generar enlace"));
+        generar->Bind(wxEVT_BUTTON, &DialogoEnlace::AlGenerar, this);
+        vertical->Add(generar, 0, wxALL, 6);
+
+        resultado_ = new wxTextCtrl(this, wxID_ANY, "", wxDefaultPosition, wxSize(-1, 150),
+                                    wxTE_MULTILINE);
+        vertical->Add(resultado_, 1, wxEXPAND | wxALL, 6);
+
+        auto *cerrar = new wxButton(this, wxID_CLOSE, U8("Cerrar"));
+        cerrar->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { EndModal(wxID_CLOSE); });
+        vertical->Add(cerrar, 0, wxALIGN_RIGHT | wxALL, 6);
+        SetSizer(vertical);
+    }
+
+private:
+    void AlGenerar(wxCommandEvent &) {
+        static const char *roles[] = {"invitado", "oyente", "moderador"};
+        static const char *caducas[] = {"1h", "24h", "7d", "0"};
+        int r = rol_->GetSelection();
+        if (r < 0 || r > 2) r = 0;
+        int c = caduca_->GetSelection();
+        if (c < 0 || c > 3) c = 1;
+        std::string web, aplicacion;
+        if (!cliente_->enlace(sala_, roles[r], caducas[c], web, aplicacion)) {
+            resultado_->SetValue(U8("No se pudo generar el enlace. Respuesta del servidor: ") +
+                                 wxString::FromUTF8(cliente_->ultima_respuesta()));
+            resultado_->SetFocus();
+            return;
+        }
+        wxString texto = U8("Enlace para la web:\n") + wxString::FromUTF8(web) +
+                         U8("\n\nEnlace para la aplicación:\n") +
+                         wxString::FromUTF8(aplicacion);
+        resultado_->SetValue(texto);
+        resultado_->SetFocus();
+        resultado_->SelectAll();
+    }
+
+    Cliente *cliente_;
+    std::string sala_;
+    wxChoice *rol_ = nullptr;
+    wxChoice *caduca_ = nullptr;
+    wxTextCtrl *resultado_ = nullptr;
+};
+
+// Cuentas: solo las crea y las toca el administrador.
+class DialogoCuentas : public wxDialog {
+public:
+    DialogoCuentas(wxWindow *padre, Cliente *cliente)
+        : wxDialog(padre, wxID_ANY, U8("Cuentas"), wxDefaultPosition, wxSize(880, 560)),
+          cliente_(cliente) {
+        auto *vertical = new wxBoxSizer(wxVERTICAL);
+        lista_ = new wxListBox(this, wxID_ANY);
+        vertical->Add(lista_, 1, wxEXPAND | wxALL, 8);
+
+        auto *fila = new wxBoxSizer(wxHORIZONTAL);
+        auto anadir = [this, fila](const char *texto,
+                                   void (DialogoCuentas::*manejador)(wxCommandEvent &)) {
+            auto *b = new wxButton(this, wxID_ANY, U8(texto));
+            b->Bind(wxEVT_BUTTON, manejador, this);
+            fila->Add(b, 0, wxALL, 4);
+        };
+        anadir("Nueva cuenta", &DialogoCuentas::AlNueva);
+        anadir("Activar", &DialogoCuentas::AlActivar);
+        anadir("Dejar pendiente", &DialogoCuentas::AlPendiente);
+        anadir("Permitir crear salas", &DialogoCuentas::AlPermitir);
+        anadir("Quitar permiso", &DialogoCuentas::AlQuitarPermiso);
+        anadir("Cambiar cuota", &DialogoCuentas::AlCuota);
+        anadir("Dar de baja", &DialogoCuentas::AlBaja);
+        vertical->Add(fila, 0, wxEXPAND);
+
+        estado_ = new wxStaticText(this, wxID_ANY, "");
+        vertical->Add(estado_, 0, wxALL, 6);
+
+        auto *cerrar = new wxButton(this, wxID_CLOSE, U8("Cerrar"));
+        cerrar->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { EndModal(wxID_CLOSE); });
+        vertical->Add(cerrar, 0, wxALIGN_RIGHT | wxALL, 6);
+        SetSizer(vertical);
+        Cargar();
+    }
+
+private:
+    void Cargar() {
+        lista_->Clear();
+        cuentas_ = cliente_->cuentas();
+        for (auto &l : cuentas_) lista_->Append(wxString::FromUTF8(l));
+        estado_->SetLabel(wxString::Format("%lu", static_cast<unsigned long>(cuentas_.size())) +
+                          U8(" cuentas"));
+    }
+
+    std::string Elegido() {
+        int i = lista_->GetSelection();
+        if (i == wxNOT_FOUND) {
+            estado_->SetLabel(U8("Elige primero una cuenta en la lista"));
+            return std::string();
+        }
+        auto partes = Partir(cuentas_[static_cast<size_t>(i)]);
+        if (partes.size() < 2) return std::string();
+        return partes[1];
+    }
+
+    void AlNueva(wxCommandEvent &) {
+        wxTextEntryDialog usuario(this, U8("Nombre de la cuenta nueva"), U8("Nueva cuenta"));
+        if (usuario.ShowModal() != wxID_OK || usuario.GetValue().IsEmpty()) return;
+        wxPasswordEntryDialog clave(this, U8("Contraseña de la cuenta nueva"), U8("Nueva cuenta"));
+        if (clave.ShowModal() != wxID_OK) return;
+        wxArrayString roles;
+        roles.Add(U8("usuario"));
+        roles.Add(U8("administrador"));
+        wxSingleChoiceDialog rol(this, U8("Qué puede hacer esta cuenta"), U8("Nueva cuenta"), roles);
+        rol.SetSelection(0);
+        if (rol.ShowModal() != wxID_OK) return;
+        std::string enlace;
+        if (!cliente_->alta(usuario.GetValue().ToStdString(), clave.GetValue().ToStdString(),
+                            rol.GetSelection() == 1, enlace)) {
+            estado_->SetLabel(U8("No se pudo crear: ") +
+                              wxString::FromUTF8(cliente_->ultima_respuesta()));
+            return;
+        }
+        Cargar();
+        wxTextEntryDialog aviso(this,
+                                U8("Cuenta creada y pendiente. Este es su enlace de "
+                                   "activación; cópialo con Ctrl+C para mandarlo:"),
+                                U8("Cuenta creada"), wxString::FromUTF8(enlace));
+        aviso.ShowModal();
+        estado_->SetLabel(U8("Cuenta creada. Queda pendiente hasta que la actives."));
+    }
+
+    void AlActivar(wxCommandEvent &) {
+        std::string u = Elegido();
+        if (u.empty()) return;
+        if (!cliente_->estado(u, true))
+            estado_->SetLabel(U8("No se pudo activar: ") +
+                              wxString::FromUTF8(cliente_->ultima_respuesta()));
+        Cargar();
+    }
+
+    void AlPendiente(wxCommandEvent &) {
+        std::string u = Elegido();
+        if (u.empty()) return;
+        if (!cliente_->estado(u, false))
+            estado_->SetLabel(U8("No se pudo cambiar: ") +
+                              wxString::FromUTF8(cliente_->ultima_respuesta()));
+        Cargar();
+    }
+
+    void AlPermitir(wxCommandEvent &) {
+        std::string u = Elegido();
+        if (u.empty()) return;
+        if (!cliente_->permiso(u, true))
+            estado_->SetLabel(U8("No se pudo dar el permiso: ") +
+                              wxString::FromUTF8(cliente_->ultima_respuesta()));
+        Cargar();
+    }
+
+    void AlQuitarPermiso(wxCommandEvent &) {
+        std::string u = Elegido();
+        if (u.empty()) return;
+        if (!cliente_->permiso(u, false))
+            estado_->SetLabel(U8("No se pudo quitar el permiso: ") +
+                              wxString::FromUTF8(cliente_->ultima_respuesta()));
+        Cargar();
+    }
+
+    void AlCuota(wxCommandEvent &) {
+        std::string u = Elegido();
+        if (u.empty()) return;
+        long megas = wxGetNumberFromUser(U8("Cuota de archivos en megas para ") +
+                                             wxString::FromUTF8(u),
+                                         U8("Megas"), U8("Cuota"), 20, 0, 1000000, this);
+        if (megas < 0) return;
+        if (!cliente_->cuota(u, static_cast<int>(megas)))
+            estado_->SetLabel(U8("No se pudo cambiar la cuota: ") +
+                              wxString::FromUTF8(cliente_->ultima_respuesta()));
+        Cargar();
+    }
+
+    void AlBaja(wxCommandEvent &) {
+        std::string u = Elegido();
+        if (u.empty()) return;
+        if (wxMessageBox(U8("¿Dar de baja la cuenta ") + wxString::FromUTF8(u) + U8("?"),
+                         U8("Dar de baja"), wxYES_NO | wxICON_QUESTION, this) != wxYES)
+            return;
+        if (!cliente_->baja(u))
+            estado_->SetLabel(U8("No se pudo dar de baja: ") +
+                              wxString::FromUTF8(cliente_->ultima_respuesta()));
+        Cargar();
+    }
+
+    Cliente *cliente_;
+    std::vector<std::string> cuentas_;
+    wxListBox *lista_ = nullptr;
+    wxStaticText *estado_ = nullptr;
+};
 
 class VentanaSalas : public wxFrame {
 public:
@@ -108,6 +353,14 @@ public:
         columnaBotones->Add(botonUnirse_, 0, wxEXPAND | wxALL, 4);
         columnaBotones->Add(botonCrear_, 0, wxEXPAND | wxALL, 4);
         columnaBotones->Add(botonListar_, 0, wxEXPAND | wxALL, 4);
+        botonEnlace_ = new wxButton(panel, wxID_ANY, U8("Enlace de invitación"));
+        botonEnlace_->Bind(wxEVT_BUTTON, &VentanaSalas::AlEnlace, this);
+        botonEnlace_->Disable();
+        botonCuentas_ = new wxButton(panel, wxID_ANY, U8("Cuentas"));
+        botonCuentas_->Bind(wxEVT_BUTTON, &VentanaSalas::AlCuentas, this);
+        botonCuentas_->Disable();
+        columnaBotones->Add(botonEnlace_, 0, wxEXPAND | wxALL, 4);
+        columnaBotones->Add(botonCuentas_, 0, wxEXPAND | wxALL, 4);
         filaSalas->Add(salas_, 2, wxEXPAND | wxALL, 6);
         filaSalas->Add(columnaBotones, 0, wxEXPAND);
         vertical->Add(filaSalas, 1, wxEXPAND);
@@ -300,7 +553,9 @@ private:
             estado_->SetLabel(U8("Usuario o contraseña incorrectos, o cuenta sin activar"));
             return;
         }
-        estado_->SetLabel(U8("Conectado como ") + usuario);
+        estado_->SetLabel(U8("Conectado como ") + usuario +
+                          (cliente_->administrador() ? U8(", administrador") : wxString()));
+        botonCuentas_->Enable(cliente_->administrador());
         cliente_->al_recibir_audio(
             [this](const int16_t *muestras, size_t cuantas) { motor_.encolar(muestras, cuantas); });
         IniciarCaptura();
@@ -389,9 +644,23 @@ private:
         uint8_t codec = PCM16E;
         if (codec_desde_nombre(cliente_->codec(), codec)) codec_sala_.store(codec);
         en_sala_.store(true);
+        sala_actual_ = nombre.ToStdString();
+        botonEnlace_->Enable(true);
         estado_->SetLabel(U8("En la sala ") + nombre);
         IniciarReproduccion();
         ActualizarEstadoAudio();
+    }
+
+    void AlEnlace(wxCommandEvent &) {
+        if (!cliente_ || !en_sala_.load()) return;
+        DialogoEnlace dialogo(this, cliente_.get(), sala_actual_);
+        dialogo.ShowModal();
+    }
+
+    void AlCuentas(wxCommandEvent &) {
+        if (!cliente_) return;
+        DialogoCuentas dialogo(this, cliente_.get());
+        dialogo.ShowModal();
     }
 
     void AlCrearSala(wxCommandEvent &) {
@@ -450,6 +719,7 @@ private:
                                   wxString::FromUTF8(linea.substr(8)) + "\n");
             } else if (linea.rfind("EXPULSADO ", 0) == 0) {
                 en_sala_.store(false);
+                botonEnlace_->Disable();
                 motor_.parar_reproduccion();
                 chat_->AppendText(U8("Te han sacado de la sala ") +
                                   wxString::FromUTF8(linea.substr(10)) + "\n");
@@ -485,6 +755,9 @@ private:
     wxButton *botonUnirse_ = nullptr;
     wxButton *botonCrear_ = nullptr;
     wxButton *botonListar_ = nullptr;
+    wxButton *botonEnlace_ = nullptr;
+    wxButton *botonCuentas_ = nullptr;
+    std::string sala_actual_;
     wxListBox *salas_ = nullptr;
     wxListBox *gente_ = nullptr;
     wxTextCtrl *chat_ = nullptr;

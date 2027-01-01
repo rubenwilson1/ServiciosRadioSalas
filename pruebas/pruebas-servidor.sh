@@ -21,10 +21,12 @@ cerca() { # nombre, esperado, obtenido, margen
 
 pkill -f 'srsalas-servidor --control' 2>/dev/null
 CUENTAS=$(mktemp)
-"$BIN" --control $CONTROL --audio $AUDIO --secreto-file "$SECRETO" --admin clave-admin-de-prueba --cuentas-file "$CUENTAS" > "$LOG" 2>&1 &
+SPOOL=$(mktemp -d)
+"$BIN" --control $CONTROL --audio $AUDIO --secreto-file "$SECRETO" --admin clave-admin-de-prueba \
+    --cuentas-file "$CUENTAS" --spool "$SPOOL" > "$LOG" 2>&1 &
 SRV=$!
 for i in $(seq 1 50); do grep -q escuchando "$LOG" && break; sleep 0.1; done
-trap 'kill $SRV 2>/dev/null; rm -f "$SECRETO" "$LOG" "$CUENTAS"' EXIT
+trap 'kill $SRV 2>/dev/null; rm -f "$SECRETO" "$LOG" "$CUENTAS"; rm -rf "$SPOOL"' EXIT
 echo "0. Cuentas: alta, enlace de activacion y estado"
 ALTAS=$("$CTL" --control 127.0.0.1:$CONTROL --line "HOLA 1" --line "ADMIN clave-admin-de-prueba" --line "ALTA ruben clave-ruben administrador" --line "ALTA locutor clave-locutor usuario" --line "ALTA oyente clave-oyente usuario" --esperar 200)
 printf '%s\n' "$ALTAS" | grep -q '^BIEN alta ruben' && ok "el administrador da de alta a ruben" || mal "altas: $ALTAS"
@@ -45,6 +47,22 @@ printf '%s\n' "$ESTADO" | grep -q '^BIEN estado locutor activada' && ok "el admi
 printf '%s\n' "$ESTADO" | grep -q '^BIEN estado oyente activada' && ok "activa la segunda cuenta" || mal "estado oyente: $ESTADO"
 PERMISO=$("$CTL" --control 127.0.0.1:$CONTROL --line "HOLA 1" --line "ADMIN clave-admin-de-prueba" --line "PERMISO locutor crear" --esperar 200)
 printf '%s\n' "$PERMISO" | grep -q '^BIEN permiso locutor crear' && ok "el administrador da permiso para crear salas" || mal "permiso: $PERMISO"
+
+echo "0b. El servidor firma los enlaces de invitacion"
+ENLACE=$("$CTL" --control 127.0.0.1:$CONTROL --line "HOLA 1" --line "ADMIN clave-admin-de-prueba" \
+    --line "CREAR privada-enlace privada pcm16" --line "ENLACE privada-enlace invitado 24h" --esperar 200)
+printf '%s\n' "$ENLACE" | grep -q '^BIEN enlace .*\/s\/privada-enlace?t=.* salas://sala/privada-enlace?t=' \
+    && ok "el servidor da el enlace web y el de la aplicacion" || mal "enlace: $ENLACE"
+WEB=$(printf '%s\n' "$ENLACE" | sed -n 's/^BIEN enlace \([^ ]*\) .*/\1/p' | head -1)
+TOKEN_ENLACE=$(printf '%s' "$WEB" | sed -n 's/.*?t=//p')
+[ -n "$TOKEN_ENLACE" ] && ok "el enlace lleva sello" || mal "el enlace no lleva sello"
+ENTRA_ENLACE=$("$CTL" --control 127.0.0.1:$CONTROL --line "HOLA 1" --line "SALA privada-enlace $TOKEN_ENLACE" --esperar 200)
+printf '%s\n' "$ENTRA_ENLACE" | grep -q '^DENTRO privada-enlace' \
+    && ok "con el enlace se entra en la sala privada" || mal "no entra con el enlace: $ENTRA_ENLACE"
+SIN_PERMISO=$("$CTL" --control 127.0.0.1:$CONTROL --line "HOLA 1" --line "SALA privada-enlace -" \
+    --line "ENLACE privada-enlace invitado 24h" --esperar 200)
+printf '%s\n' "$SIN_PERMISO" | grep -q 'ERROR sin-permiso' \
+    && ok "sin ser moderador no se generan enlaces" || mal "permiso de enlace: $SIN_PERMISO"
 
 campo() { printf '%s\n' "$1" | sed -n "s/.*$2=\([0-9-]*\).*/\1/p"; }
 
@@ -79,7 +97,7 @@ SALIDA=$("$ENL" crear --sala reunion --rol invitado --caduca 1h --secreto-file "
 ENLACE=$(printf '%s\n' "$SALIDA" | sed -n 's/^enlace: //p')
 TOKEN=${ENLACE#*t=}
 PORENLACE=$("$CLI" --control 127.0.0.1:$CONTROL --sala reunion --secreto "$TOKEN" --codec pcm16 --amplitud 500 --segundos 1)
-printf '%s\n' "$PORENLACE" | grep -q 'no-autorizado' && ok "el enlace no abre una privada a quien no es administrador" || mal "el enlace abrio la privada: $PORENLACE"
+printf '%s\n' "$PORENLACE" | grep -q '^RESULTADO' && ok "el enlace de invitacion abre la sala privada" || mal "el enlace no abrio la privada: $PORENLACE"
 FALSO=$(python3 -c "import sys;t=sys.argv[1];i=len(t)-6;c='X' if t[i]!='X' else 'Y';print(t[:i]+c+t[i+1:])" "$TOKEN")
 PORFALSO=$("$CLI" --control 127.0.0.1:$CONTROL --sala reunion --secreto "$FALSO" --codec pcm16 --amplitud 500 --segundos 1)
 printf '%s\n' "$PORFALSO" | grep -q 'no-autorizado' && ok "enlace manipulado rechazado" || mal "enlace manipulado aceptado"
