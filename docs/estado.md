@@ -127,3 +127,18 @@ está instalado:
   `pruebas/prueba-audio.cpp`. Lo que falta por saber es cómo suena y cómo se
   lleva con la tarjeta de cada PC.
 - El audio va sin cifrar por UDP, como el resto del protocolo.
+
+## Fallo de conexión de la 0.1.0 de Android (corregido el 1 de enero)
+
+El cliente solo entendía direcciones numéricas: `Cliente::conectar` usaba
+`inet_pton`, así que escribir `pruebas.serviciosderadio.com` (lo que trae la
+aplicación por defecto) fallaba con «No puedo conectar». Con la IP sí llegaba
+a pedir usuario y contraseña.
+
+- `cliente/nucleo.h`: el nombre se resuelve con `getaddrinfo`, para el control
+  y para el audio. Vale nombre o IP, en Android y en Windows.
+- `src/redes.h`: incluye `<netdb.h>` en Linux y Android.
+- Android 0.1.1: la conexión, la entrada en una sala y la creación de salas van
+  fuera del hilo de la pantalla, con el aviso «Conectando…». El campo del
+  servidor acepta también `host:9444` o un enlace pegado, y se queda con el
+  nombre.
