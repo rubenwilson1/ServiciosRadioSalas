@@ -27,6 +27,9 @@ leen el servidor, las pruebas y los enlaces ya repartidos.
   - `cola-audio.h`: búfer de reproducción, que crece cuando hay pérdidas.
 - `instalador/` — Inno Setup: instala cliente y servidor y deja el canal de
   actualización en el registro.
+- `servidor-vps/` — el servidor suelto para una VPS Linux: `instalar.sh`
+  (servicio systemd con autoarranque, puertos configurables), `desinstalar.sh`,
+  `servidor.conf` y las instrucciones.
 - `pruebas/` — pruebas de enlaces, servidor, archivos, núcleo del cliente y audio.
 - `docs/` — diseño (`diseno-v0.9.md`), protocolo (`protocolo.md`) y publicación
   (`publicacion.md`). Estado y siguientes pasos en `docs/estado.md`.

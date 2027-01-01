@@ -1,0 +1,77 @@
+name: Compilar
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache de vcpkg
+        uses: actions/cache@v4
+        with:
+          path: C:\vcpkg\installed
+          key: vcpkg-wx-staticmd-${{ runner.os }}
+
+      - name: wxWidgets por vcpkg
+        shell: pwsh
+        run: |
+          C:\vcpkg\vcpkg.exe install wxwidgets:x64-windows-static-md
+
+      - name: Configurar y compilar
+        shell: pwsh
+        run: |
+          cmake -S cliente -B build -A x64 `
+            -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake `
+            -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
+          cmake --build build --config Release
+
+      - name: Instalador con Inno Setup
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" instalador\serviciosderadiotalk.iss
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador
+          path: instalador/Output/*.exe
+
+  servidor-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libmp3lame0 libmp3lame-dev
+
+      - name: Compilar el servidor
+        run: make srsalas-servidor
+
+      - name: Paquete para VPS
+        run: |
+          set -euo pipefail
+          VERSION="$(tr -d '\n' < VERSION)"
+          rm -rf paquete
+          mkdir -p paquete
+          cp srsalas-servidor paquete/ServiciosDeRadioTalk-servidor
+          cp servidor-vps/README.md paquete/
+          cp servidor-vps/instalar.sh paquete/
+          cp servidor-vps/desinstalar.sh paquete/
+          cp servidor-vps/servidor.conf paquete/
+          cp -r src paquete/src
+          cp Makefile paquete/
+          chmod +x paquete/instalar.sh paquete/desinstalar.sh
+          tar -czf "ServiciosDeRadioTalk-servidor-${VERSION}-linux-x64.tar.gz" -C paquete .
+          ls -l ServiciosDeRadioTalk-servidor-*.tar.gz
+          sha256sum ServiciosDeRadioTalk-servidor-*.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: servidor-linux
+          path: ServiciosDeRadioTalk-servidor-*.tar.gz

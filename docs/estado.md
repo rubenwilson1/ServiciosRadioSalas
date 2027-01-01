@@ -64,6 +64,15 @@ está instalado:
   protocolo), así que la aplicación no guarda el secreto.
 - **Instalador** con cliente y servidor, y canal de actualización en el
   registro.
+- **Servidor suelto para VPS** (nuevo en 0.3.0): paquete
+  `ServiciosDeRadioTalk-servidor-x.y.z-linux-x64.tar.gz` con el servidor
+  compilado para Linux, `instalar.sh` (usuario del sistema, carpetas, claves,
+  servicio systemd con autoarranque y reinicio, puertos en
+  `/etc/sdr-talk/servidor.conf`), `desinstalar.sh` y un README con los pasos.
+  El instalador se puede repetir para actualizar sin tocar datos ni claves, y
+  tiene `--compilar` para construir desde el código que va en el paquete si el
+  binario no arranca en esa VPS. El servidor de dentro de la aplicación de
+  Windows no cambia: ese es para probar en un PC.
 - **Compilación** en GitHub Actions y publicación de la compilación de
   desarrollo en el hosting.
 
@@ -71,12 +80,15 @@ está instalado:
 
 1. **Probar el audio entre dos PCs**: es lo único que no se puede comprobar
    desde aquí. Ya se pueden crear las dos cuentas desde la aplicación.
-2. **Web**: página de la sala con invitado por WebRTC (entrar, hablar y
+2. **Instalar el servidor en una VPS** con el paquete nuevo, cuando Rubén diga
+   en cuál. Es lo que hace falta para que la web del invitado y Android tengan
+   servidor al que apuntar.
+3. **Web**: página de la sala con invitado por WebRTC (entrar, hablar y
    escuchar en el navegador), accesible con NVDA; y el endpoint que activa una
    cuenta desde el enlace del correo (hoy el enlace apunta a
    `https://salas.serviciosderadio.com/activar?t=...`, que no existe).
-3. **Cliente Android** con TalkBack, mismas funciones.
-4. **Antes de producción**: cambiar el hash de contraseñas (hoy SHA-256 con
+4. **Cliente Android** con TalkBack, mismas funciones.
+5. **Antes de producción**: cambiar el hash de contraseñas (hoy SHA-256 con
    sal) por uno lento tipo PBKDF2; y decidir el despliegue real del servidor
    (hosting compartido no sirve para TCP/UDP arbitrarios: hace falta VPS).
 
