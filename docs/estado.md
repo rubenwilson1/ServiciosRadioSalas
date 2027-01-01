@@ -1,6 +1,30 @@
-# Estado de Salas
+# Estado de Servicios de Radio Talk
 
-Actualizado el 1 de enero de 2027, versión 0.2.0.
+Actualizado el 1 de enero de 2027, versión 0.3.0.
+
+## El nombre
+
+La plataforma se llamaba **Salas** y desde el 1 de enero de 2027 se llama
+**Servicios de Radio Talk**. Al renombrar se cuidó no romper nada de lo que ya
+está instalado:
+
+- **Datos del servidor**: siguen en `%APPDATA%\Salas`. La aplicación los busca
+  ahí a propósito; cambiarlos habría borrado las cuentas, las salas y la clave
+  del administrador de quien ya la tenga instalada.
+- **Canal de actualización**: sigue en `software/updates/salas/` del hosting,
+  porque la 0.2.0 ya publicada consulta esa ruta. El fichero nuevo se llama
+  `ServiciosDeRadioTalk-x.y.z.exe`, pero se anuncia desde la misma carpeta.
+- **Clave del registro** del canal: `Software\ServiciosDeRadio\Salas`, la misma
+  de antes, por el mismo motivo.
+- **Esquema de enlace** `salas://`: se conserva en los enlaces que reparte el
+  servidor. El instalador todavía no registra ningún esquema, así que el día que
+  se registre se puede añadir `talk://` y dejar `salas://` como alias.
+- **Instalador**: ahora tiene identidad fija (`AppId`) y carpeta propia
+  (`Servicios de Radio\Servicios de Radio Talk`), y al instalar quita la
+  carpeta y la entrada de "Aplicaciones instaladas" de la versión anterior, para
+  que nadie acabe con dos programas iguales.
+- Los nombres internos que empiezan por `srsalas` (binarios de Linux, pruebas)
+  se quedan como están: no los ve nadie fuera del repositorio.
 
 ## Hecho y funcionando
 
@@ -19,10 +43,10 @@ Actualizado el 1 de enero de 2027, versión 0.2.0.
   a alguien desconectado se guarda en disco (`--spool`) y se entrega al entrar.
 - **Persistencia**: cuentas y salas en ficheros de texto; cola diferida en
   disco.
-- **Aplicación de Windows** (0.2.0): campos de servidor, usuario y contraseña;
+- **Aplicación de Windows** (0.3.0): campos de servidor, usuario y contraseña;
   botón "Servidor en este PC" que arranca el servidor incluido; crear sala,
   listar, entrar, chat de sala, enviar archivo.
-- **Audio en la aplicación** (nuevo en 0.2.0): micrófono y altavoces por WASAPI
+- **Audio en la aplicación** (desde la 0.2.0): micrófono y altavoces por WASAPI
   en modo compartido, con la lista de dispositivos para elegirlos. Se habla con
   Alt+1 (abre y cierra) o con el botón "Micrófono (Alt+1)"; Alt+2 cierra el
   micrófono. El paquete que sale va en el formato de la sala (mono o estéreo, 16
@@ -30,11 +54,11 @@ Actualizado el 1 de enero de 2027, versión 0.2.0.
   rellena con silencio en el hueco, en vez de un búfer fijo que se queda corto.
   Quien solo escucha manda un paquete en silencio cada 200 ms para que el
   servidor sepa su dirección y le mande la mezcla.
-- **Cuentas desde la aplicación** (nuevo en 0.2.0): el administrador da de alta
+- **Cuentas desde la aplicación** (desde la 0.2.0): el administrador da de alta
   (la cuenta queda pendiente y se le muestra su enlace de activación para
   copiarlo), activa o deja pendiente, da o quita el permiso para crear salas,
   cambia la cuota y da de baja. Los demás usuarios no ven el botón.
-- **Enlace de invitación desde la aplicación** (nuevo en 0.2.0): el botón pide
+- **Enlace de invitación desde la aplicación** (desde la 0.2.0): el botón pide
   al servidor el enlace de la sala en la que estás (rol y caducidad a elegir) y
   lo enseña en un campo para copiarlo. Lo firma el servidor (`ENLACE` en el
   protocolo), así que la aplicación no guarda el secreto.
@@ -67,9 +91,9 @@ Actualizado el 1 de enero de 2027, versión 0.2.0.
   (`cuentas.txt`, `spool`, `servidor.log`).
 - El enlace de activación de una cuenta apunta a
   `https://salas.serviciosderadio.com/activar?t=...`, que todavía no existe.
-- El canal dev del hosting tiene `Salas-0.1.0.exe`, que no sirve (no lleva
-  servidor) y no se ha podido borrar por FTP; usar siempre la versión que diga
-  `version.txt`.
+- El canal dev del hosting tiene `Salas-0.1.0.exe` y `Salas-0.2.0.exe`, que ya
+  no son las buenas, y no se han podido borrar por FTP; usar siempre la versión
+  que diga `version.txt`.
 - El audio de la aplicación **no se ha podido probar en un PC de verdad**: se
   ha compilado y las piezas que se pueden probar fuera de Windows (el paquete
   que sale y el búfer de reproducción) tienen sus pruebas en

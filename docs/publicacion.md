@@ -1,5 +1,9 @@
 # Publicación de compilaciones
 
+La carpeta del hosting sigue siendo `salas` aunque la plataforma se llame
+Servicios de Radio Talk: las versiones ya instaladas consultan esa ruta para
+actualizarse, así que no se cambia.
+
 Las compilaciones de desarrollo **no** se publican desde GitHub Actions. El flujo es:
 
 1. Actions compila y deja el instalador como artefacto del run (`instalador`).

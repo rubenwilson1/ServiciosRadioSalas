@@ -33,7 +33,7 @@ jobs:
       - name: Instalador con Inno Setup
         shell: pwsh
         run: |
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" instalador\salas.iss
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" instalador\serviciosderadiotalk.iss
 
       - uses: actions/upload-artifact@v4
         with:

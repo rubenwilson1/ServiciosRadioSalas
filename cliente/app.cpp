@@ -1,4 +1,4 @@
-// app.cpp - aplicacion de Windows de Salas (Servicios de Radio).
+// app.cpp - aplicacion de Windows de Servicios de Radio Talk.
 //
 // Interfaz con wxWidgets, accesible con NVDA, sobre el nucleo de cliente/nucleo.h
 // y el audio de cliente/audio-wasapi.h.
@@ -288,7 +288,7 @@ private:
 
 class VentanaSalas : public wxFrame {
 public:
-    VentanaSalas() : wxFrame(nullptr, wxID_ANY, "Salas - Servicios de Radio", wxDefaultPosition,
+    VentanaSalas() : wxFrame(nullptr, wxID_ANY, "Servicios de Radio Talk", wxDefaultPosition,
                               wxSize(940, 640)) {
         auto *panel = new wxPanel(this);
         auto *vertical = new wxBoxSizer(wxVERTICAL);
@@ -568,9 +568,9 @@ private:
         if (!wxFileName::DirExists(carpeta))
             wxFileName::Mkdir(carpeta, wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL);
         wxFileName exe(wxStandardPaths::Get().GetExecutablePath());
-        wxString rutaServidor = exe.GetPathWithSep() + "Salas-servidor.exe";
+        wxString rutaServidor = exe.GetPathWithSep() + "ServiciosDeRadioTalk-servidor.exe";
         if (!wxFileName::FileExists(rutaServidor)) {
-            wxMessageBox(U8("No encuentro Salas-servidor.exe junto a la aplicación."),
+            wxMessageBox(U8("No encuentro ServiciosDeRadioTalk-servidor.exe junto a la aplicación."),
                          U8("Servidor en este PC"), wxOK | wxICON_ERROR, this);
             return;
         }
@@ -623,7 +623,12 @@ private:
                      U8("Servidor en este PC"), wxOK | wxICON_INFORMATION, this);
     }
 
-    wxString CarpetaDatos() { return wxStandardPaths::Get().GetUserDataDir(); }
+    // Los datos siguen en %APPDATA%\Salas a proposito: si la carpeta cambiara
+    // con el nombre nuevo, las instalaciones que ya existen perderian sus
+    // cuentas, sus salas y la clave del administrador.
+    wxString CarpetaDatos() {
+        return wxFileName(wxStandardPaths::Get().GetUserConfigDir(), "Salas").GetFullPath();
+    }
 
     void AlListar() {
         if (!cliente_) return;

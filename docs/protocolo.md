@@ -1,4 +1,7 @@
-# Protocolo de Salas, versión 1
+# Protocolo de Servicios de Radio Talk, versión 1
+
+(La plataforma se llamó Salas hasta el 1 de enero de 2027; los nombres de las
+órdenes y el esquema `salas://` no cambian.)
 
 Lo que hablan el servidor y la aplicación. Sirve para construir el cliente de Windows y la web del invitado sin tener que adivinar nada.
 

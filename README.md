@@ -1,8 +1,12 @@
-# Salas - Servicios de Radio
+# Servicios de Radio Talk
 
-Salas de audio por internet: se entra desde la web o desde la aplicación, se
-habla y se escucha, con chat y envío de archivos. Todo el núcleo está en C++;
-el PHP queda solo para la capa web.
+Servicios de Radio Talk: salas de audio por internet. Se entra desde la web o
+desde la aplicación, se habla y se escucha, con chat y envío de archivos. Todo
+el núcleo está en C++; el PHP queda solo para la capa web.
+
+La plataforma se llamó Salas hasta el 1 de enero de 2027. Los nombres internos
+que empiezan por `srsalas` y el esquema de enlace `salas://` se conservan: los
+leen el servidor, las pruebas y los enlaces ya repartidos.
 
 ## Qué hay
 
@@ -36,7 +40,8 @@ el PHP queda solo para la capa web.
 
 GitHub Actions, workflow `.github/workflows/windows.yml`: wxWidgets por vcpkg
 (estático), CMake y el instalador con Inno Setup. El resultado es
-`Salas-x.y.z.exe`, que lleva dentro `Salas.exe` y `Salas-servidor.exe`.
+`ServiciosDeRadioTalk-x.y.z.exe`, que lleva dentro `ServiciosDeRadioTalk.exe` y
+`ServiciosDeRadioTalk-servidor.exe`.
 
 ## Ejecutar el servidor a mano
 

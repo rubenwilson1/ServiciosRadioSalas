@@ -1,6 +1,9 @@
 # Salas de Servicios de Radio
 
-Diseño v0.9, 31 de diciembre de 2026
+Diseño v0.9, 31 de diciembre de 2026.
+
+Nota del 1 de enero de 2027: la plataforma se llama **Servicios de Radio Talk**.
+Este documento se conserva con el nombre con el que se escribió.
 
 ## Lo que pediste
 
