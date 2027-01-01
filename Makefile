@@ -41,6 +41,7 @@ pruebas: todo pruebas/hmac-vector
 	bash pruebas/pruebas-archivos.sh
 	bash pruebas/pruebas-nucleo.sh
 	bash pruebas/pruebas-audio.sh
+	bash pruebas/pruebas-web.sh
 
 limpia:
 	rm -f srsalas-enlaces srsalas-servidor pruebas/cliente-falso pruebas/control pruebas/prueba-nucleo pruebas/prueba-audio pruebas/hmac-vector

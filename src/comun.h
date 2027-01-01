@@ -108,6 +108,73 @@ inline std::array<uint8_t, 32> hmac_sha256(const std::string &key, const std::st
     return sha256(outer + h1s);
 }
 
+// ---------- SHA-1 y base64 normal (los pide el WebSocket) ----------
+
+inline std::string sha1(const std::string &in) {
+    uint32_t h[5] = {0x67452301u, 0xEFCDAB89u, 0x98BADCFEu, 0x10325476u, 0xC3D2E1F0u};
+    std::string m = in;
+    uint64_t bits = static_cast<uint64_t>(in.size()) * 8;
+    m.push_back(static_cast<char>(0x80));
+    while (m.size() % 64 != 56) m.push_back('\0');
+    for (int i = 7; i >= 0; --i) m.push_back(static_cast<char>((bits >> (i * 8)) & 0xFF));
+    for (size_t bloque = 0; bloque < m.size(); bloque += 64) {
+        uint32_t w[80];
+        for (int i = 0; i < 16; ++i) {
+            const unsigned char *q = reinterpret_cast<const unsigned char *>(m.data() + bloque + i * 4);
+            w[i] = (static_cast<uint32_t>(q[0]) << 24) | (static_cast<uint32_t>(q[1]) << 16) |
+                   (static_cast<uint32_t>(q[2]) << 8) | static_cast<uint32_t>(q[3]);
+        }
+        for (int i = 16; i < 80; ++i) {
+            uint32_t v = w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16];
+            w[i] = (v << 1) | (v >> 31);
+        }
+        uint32_t a = h[0], b = h[1], c = h[2], d = h[3], e = h[4];
+        for (int i = 0; i < 80; ++i) {
+            uint32_t f, k;
+            if (i < 20) { f = (b & c) | ((~b) & d); k = 0x5A827999u; }
+            else if (i < 40) { f = b ^ c ^ d; k = 0x6ED9EBA1u; }
+            else if (i < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8F1BBCDCu; }
+            else { f = b ^ c ^ d; k = 0xCA62C1D6u; }
+            uint32_t t = ((a << 5) | (a >> 27)) + f + e + k + w[i];
+            e = d; d = c; c = (b << 30) | (b >> 2); b = a; a = t;
+        }
+        h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e;
+    }
+    std::string salida;
+    for (int i = 0; i < 5; ++i)
+        for (int j = 3; j >= 0; --j)
+            salida.push_back(static_cast<char>((h[i] >> (j * 8)) & 0xFF));
+    return salida;
+}
+
+inline std::string b64_encode(const std::string &in) {
+    static const char *t = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string salida;
+    size_t i = 0;
+    while (i + 2 < in.size()) {
+        uint32_t v = (static_cast<uint8_t>(in[i]) << 16) | (static_cast<uint8_t>(in[i + 1]) << 8) |
+                     static_cast<uint8_t>(in[i + 2]);
+        salida.push_back(t[(v >> 18) & 63]);
+        salida.push_back(t[(v >> 12) & 63]);
+        salida.push_back(t[(v >> 6) & 63]);
+        salida.push_back(t[v & 63]);
+        i += 3;
+    }
+    if (i + 1 == in.size()) {
+        uint32_t v = static_cast<uint8_t>(in[i]) << 16;
+        salida.push_back(t[(v >> 18) & 63]);
+        salida.push_back(t[(v >> 12) & 63]);
+        salida += "==";
+    } else if (i + 2 == in.size()) {
+        uint32_t v = (static_cast<uint8_t>(in[i]) << 16) | (static_cast<uint8_t>(in[i + 1]) << 8);
+        salida.push_back(t[(v >> 18) & 63]);
+        salida.push_back(t[(v >> 12) & 63]);
+        salida.push_back(t[(v >> 6) & 63]);
+        salida.push_back('=');
+    }
+    return salida;
+}
+
 // ---------- base64url ----------
 
 inline std::string b64url_encode(const std::string &in) {

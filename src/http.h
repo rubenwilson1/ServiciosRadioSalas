@@ -100,6 +100,7 @@ inline void canal_cerrar(CanalHttp &canal) {
 }
 
 struct PeticionHttp {
+    std::string crudo;   // la peticion entera, que el WebSocket necesita
     std::string metodo;
     std::string ruta;
     std::string consulta;
@@ -142,6 +143,7 @@ inline PeticionHttp http_leer_peticion(CanalHttp &canal) {
         datos.append(buf, static_cast<size_t>(n));
         if (datos.find("\r\n\r\n") != std::string::npos || datos.size() > 8192) break;
     }
+    p.crudo = datos;
     size_t fin = datos.find("\r\n");
     std::string linea = datos.substr(0, fin == std::string::npos ? datos.size() : fin);
     size_t primero = linea.find(' ');
@@ -195,6 +197,96 @@ inline void http_responder(CanalHttp &canal, int codigo, const std::string &tipo
         if (n <= 0) break;
         enviado += static_cast<size_t>(n);
     }
+}
+
+// ---------- WebSocket ----------
+//
+// La pagina del invitado recibe el audio por WebSocket, que es lo unico que
+// hablan todos los navegadores sin montar WebRTC.
+
+inline std::string cabecera_http(const std::string &peticion, const std::string &nombre) {
+    std::string buscar = nombre + ":";
+    size_t pos = 0;
+    while (pos < peticion.size()) {
+        size_t fin = peticion.find("\r\n", pos);
+        std::string linea = peticion.substr(pos, fin == std::string::npos ? std::string::npos
+                                                                          : fin - pos);
+        if (linea.size() > buscar.size()) {
+            bool igual = true;
+            for (size_t i = 0; i < buscar.size(); ++i) {
+                char a = linea[i], b = buscar[i];
+                if (a >= 'A' && a <= 'Z') a = static_cast<char>(a - 'A' + 'a');
+                if (b >= 'A' && b <= 'Z') b = static_cast<char>(b - 'A' + 'a');
+                if (a != b) { igual = false; break; }
+            }
+            if (igual) {
+                size_t ini = buscar.size();
+                while (ini < linea.size() && (linea[ini] == ' ' || linea[ini] == '\t')) ++ini;
+                return linea.substr(ini);
+            }
+        }
+        if (fin == std::string::npos) break;
+        pos = fin + 2;
+    }
+    return std::string();
+}
+
+// Contesta el saludo del navegador y deja el canal abierto.
+inline bool ws_aceptar(CanalHttp &canal, const std::string &peticion) {
+    std::string clave = cabecera_http(peticion, "Sec-WebSocket-Key");
+    if (clave.empty()) return false;
+    std::string aceptado = b64_encode(sha1(clave + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"));
+    std::string respuesta = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
+                            "Connection: Upgrade\r\nSec-WebSocket-Accept: " + aceptado + "\r\n\r\n";
+    size_t enviado = 0;
+    while (enviado < respuesta.size()) {
+        ssize_t n;
+#ifdef SRSALAS_TLS
+        if (canal.tls)
+            n = SSL_write(canal.tls, respuesta.data() + enviado,
+                          static_cast<int>(respuesta.size() - enviado));
+        else
+#endif
+            n = ::send(canal.fd, respuesta.data() + enviado, respuesta.size() - enviado, SIN_SIGPIPE);
+        if (n <= 0) return false;
+        enviado += static_cast<size_t>(n);
+    }
+    return true;
+}
+
+inline bool canal_enviar(CanalHttp &canal, const std::string &datos) {
+    size_t enviado = 0;
+    while (enviado < datos.size()) {
+        ssize_t n;
+#ifdef SRSALAS_TLS
+        if (canal.tls)
+            n = SSL_write(canal.tls, datos.data() + enviado, static_cast<int>(datos.size() - enviado));
+        else
+#endif
+            n = ::send(canal.fd, datos.data() + enviado, datos.size() - enviado, SIN_SIGPIPE);
+        if (n <= 0) return false;
+        enviado += static_cast<size_t>(n);
+    }
+    return true;
+}
+
+// Una trama de WebSocket desde el servidor (sin mascara).
+inline std::string ws_trama(const std::string &datos, uint8_t tipo) {
+    std::string t;
+    t.push_back(static_cast<char>(0x80 | tipo));
+    size_t n = datos.size();
+    if (n < 126) {
+        t.push_back(static_cast<char>(n));
+    } else if (n < 65536) {
+        t.push_back(static_cast<char>(126));
+        t.push_back(static_cast<char>((n >> 8) & 0xFF));
+        t.push_back(static_cast<char>(n & 0xFF));
+    } else {
+        t.push_back(static_cast<char>(127));
+        for (int i = 7; i >= 0; --i) t.push_back(static_cast<char>((static_cast<uint64_t>(n) >> (i * 8)) & 0xFF));
+    }
+    t += datos;
+    return t;
 }
 
 // Página sencilla y accesible: letra grande, sin adornos y sin nada que el lector

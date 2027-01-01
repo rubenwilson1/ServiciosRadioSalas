@@ -121,6 +121,16 @@ struct Transferencia {
     bool en_cola = false;  // el destinatario estaba desconectado
 };
 
+// Quien escucha desde la pagina web. De momento solo escucha: el microfono
+// del navegador es el paso siguiente.
+struct Invitado {
+    CanalHttp canal;
+    std::string sala;
+    std::string nombre;
+    std::string cola;    // tramas ya montadas que faltan por salir
+    bool muerto = false;
+};
+
 struct Servidor {
     socket_t fd_control = SOCKET_INVALIDO;
     socket_t fd_audio = SOCKET_INVALIDO;
@@ -143,6 +153,7 @@ struct Servidor {
     std::string ruta_cuentas;
     std::string base_url = "https://salas.serviciosderadio.com";
     std::map<std::string, std::shared_ptr<Sala>> salas;
+    std::map<socket_t, std::shared_ptr<Invitado>> invitados;
     std::map<socket_t, std::shared_ptr<Miembro>> miembros;
     uint32_t siguiente_sesion = 1;
     uint32_t tick = 0;
@@ -1121,6 +1132,162 @@ void mezclar_y_enviar(Servidor &s) {
             ::sendto(s.fd_audio, reinterpret_cast<const char *>(paquete), static_cast<int>(CABECERA + muestras * 2), 0,
                      reinterpret_cast<const sockaddr *>(&m->origen), sizeof(m->origen));
         }
+        // Los invitados de la web escuchan la mezcla entera de la sala.
+        bool hay_invitados = false;
+        for (auto &par : s.invitados)
+            if (par.second->sala == sala->nombre) { hay_invitados = true; break; }
+        if (hay_invitados) {
+            std::vector<int16_t> web(muestras);
+            for (size_t i = 0; i < muestras; ++i) {
+                int32_t v = 0;
+                for (auto *f : validos) v += (*f)[i];
+                if (v > 32767) v = 32767;
+                if (v < -32768) v = -32768;
+                web[i] = static_cast<int16_t>(v);
+            }
+            std::string trama = ws_trama(
+                std::string(reinterpret_cast<const char *>(web.data()), muestras * 2), 0x2);
+            for (auto &par : s.invitados)
+                if (par.second->sala == sala->nombre) par.second->cola += trama;
+        }
+    }
+}
+
+// La pagina del invitado: su nombre y un boton para escuchar. Todo con
+// controles de verdad, etiquetas que el lector de pantalla lee y el estado en
+// una zona que se anuncia sola.
+std::string pagina_sala(const std::string &sala, const std::string &nombre) {
+    std::string cabecera = "<p>Estás en la sala <strong>" + sala + "</strong>.</p>";
+    if (nombre.empty()) {
+        return pagina_html("Entrar a la sala " + sala,
+                           cabecera +
+                               "<form method=\"get\" action=\"/sala\">"
+                               "<input type=\"hidden\" name=\"sala\" value=\"" + sala + "\">"
+                               "<label for=\"nombre\">Tu nombre</label>"
+                               "<input id=\"nombre\" name=\"nombre\" autocomplete=\"name\" required>"
+                               "<button type=\"submit\">Entrar a escuchar</button></form>");
+    }
+    return pagina_html(
+        "Sala " + sala,
+        cabecera +
+            "<p id=\"estado\" aria-live=\"polite\">Sin conectar.</p>"
+            "<button id=\"escuchar\" type=\"button\">Empezar a escuchar</button>"
+            "<label for=\"volumen\">Volumen</label>"
+            "<input id=\"volumen\" type=\"range\" min=\"0\" max=\"100\" value=\"80\">"
+            "<p>Escuchas como <strong>" + nombre + "</strong>. Para hablar hace falta la "
+            "aplicación.</p>"
+            "<script>\n"
+            "var estado = document.getElementById('estado');\n"
+            "var boton = document.getElementById('escuchar');\n"
+            "var volumen = document.getElementById('volumen');\n"
+            "var ctx = null, ganancia = null, siguiente = 0, ws = null, formato = null;\n"
+            "function conectar() {\n"
+            "  boton.disabled = true;\n"
+            "  estado.textContent = 'Conectando con la sala…';\n"
+            "  var url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host +\n"
+            "            location.pathname.replace('/sala', '/escuchar') + location.search;\n"
+            "  ws = new WebSocket(url);\n"
+            "  ws.binaryType = 'arraybuffer';\n"
+            "  ws.onmessage = function (evento) {\n"
+            "    if (typeof evento.data === 'string') {\n"
+            "      var partes = evento.data.split(' ');\n"
+            "      if (partes[0] === 'FORMATO') {\n"
+            "        formato = { frecuencia: Number(partes[1]), canales: Number(partes[2]) };\n"
+            "      } else if (partes[0] === 'ERROR') {\n"
+            "        estado.textContent = evento.data.slice(6);\n"
+            "        boton.disabled = false;\n"
+            "      }\n"
+            "      return;\n"
+            "    }\n"
+            "    if (!formato) return;\n"
+            "    var muestras = new Int16Array(evento.data);\n"
+            "    var canales = formato.canales;\n"
+            "    var marcos = Math.floor(muestras.length / canales);\n"
+            "    if (marcos === 0) return;\n"
+            "    var bufer = ctx.createBuffer(canales, marcos, formato.frecuencia);\n"
+            "    for (var c = 0; c < canales; c++) {\n"
+            "      var datos = bufer.getChannelData(c);\n"
+            "      for (var i = 0; i < marcos; i++) datos[i] = muestras[i * canales + c] / 32768;\n"
+            "    }\n"
+            "    var fuente = ctx.createBufferSource();\n"
+            "    fuente.buffer = bufer;\n"
+            "    fuente.connect(ganancia);\n"
+            "    var cuando = Math.max(ctx.currentTime + 0.1, siguiente);\n"
+            "    fuente.start(cuando);\n"
+            "    siguiente = cuando + bufer.duration;\n"
+            "    estado.textContent = 'Escuchando la sala.';\n"
+            "  };\n"
+            "  ws.onclose = function () {\n"
+            "    estado.textContent = 'Se ha cerrado la conexión con la sala.';\n"
+            "    boton.disabled = false;\n"
+            "  };\n"
+            "}\n"
+            "boton.onclick = function () {\n"
+            "  ctx = new (window.AudioContext || window.webkitAudioContext)();\n"
+            "  ganancia = ctx.createGain();\n"
+            "  ganancia.gain.value = Number(volumen.value) / 100;\n"
+            "  ganancia.connect(ctx.destination);\n"
+            "  conectar();\n"
+            "};\n"
+            "volumen.oninput = function () {\n"
+            "  if (ganancia) ganancia.gain.value = Number(volumen.value) / 100;\n"
+            "};\n"
+            "</script>");
+}
+
+// Abre la escucha de un invitado por WebSocket y lo apunta a la sala.
+void atender_invitado(Servidor &s, CanalHttp &canal, const PeticionHttp &p) {
+    std::string nombre_sala = parametro(p.consulta, "sala");
+    std::string nombre = parametro(p.consulta, "nombre");
+    if (!ws_aceptar(canal, p.crudo)) {
+        canal_cerrar(canal);
+        return;
+    }
+    auto it = s.salas.find(nombre_sala);
+    std::string problema;
+    if (it == s.salas.end()) problema = "Esa sala no existe.";
+    else if (!it->second->publica) problema = "Esa sala es privada: hay que entrar con su enlace.";
+    if (!problema.empty()) {
+        canal_enviar(canal, ws_trama(problema, 0x1));
+        canal_cerrar(canal);
+        return;
+    }
+    auto invitado = std::make_shared<Invitado>();
+    invitado->canal = canal;
+    invitado->sala = nombre_sala;
+    invitado->nombre = nombre.empty() ? "Invitado" : nombre;
+    uint8_t codec = it->second->codec;
+    int frecuencia = (codec == PCM48K || codec == PCM48E) ? 48000 : 16000;
+    int cuantos_canales = canales(codec);
+    invitado->cola = ws_trama("FORMATO " + std::to_string(frecuencia) + " " +
+                                  std::to_string(cuantos_canales), 0x1);
+    s.invitados[canal.fd] = invitado;
+    anotar(s.ruta_cuentas.empty() ? std::string() : std::string(),
+           "invitado web en la sala " + nombre_sala);
+}
+
+// Saca lo que tengan pendiente los invitados y quita a los que se fueron.
+void atender_invitados(Servidor &s) {
+    for (auto it = s.invitados.begin(); it != s.invitados.end();) {
+        auto &invitado = it->second;
+        if (invitado->muerto) {
+            canal_cerrar(invitado->canal);
+            it = s.invitados.erase(it);
+            continue;
+        }
+        if (!invitado->cola.empty()) {
+            // Si se acumula es que el invitado no puede con el ritmo.
+            if (invitado->cola.size() > 200000) {
+                invitado->muerto = true;
+                continue;
+            }
+            if (!canal_enviar(invitado->canal, invitado->cola)) {
+                invitado->muerto = true;
+                continue;
+            }
+            invitado->cola.clear();
+        }
+        ++it;
     }
 }
 
@@ -1140,6 +1307,26 @@ void atender_web(Servidor &s) {
 #endif
     PeticionHttp p = http_leer_peticion(canal);
 
+    if (p.ruta == "/escuchar") {
+        atender_invitado(s, canal, p);
+        return;
+    }
+    if (p.ruta == "/sala") {
+        std::string nombre_sala = parametro(p.consulta, "sala");
+        std::string nombre = parametro(p.consulta, "nombre");
+        auto it = s.salas.find(nombre_sala);
+        if (nombre_sala.empty() || it == s.salas.end() || !it->second->publica) {
+            http_responder(canal, 200, "text/html; charset=utf-8",
+                           pagina_html("Esa sala no está",
+                                       "<p>La sala no existe, o es privada y hay que entrar con "
+                                       "su enlace.</p>"));
+        } else {
+            http_responder(canal, 200, "text/html; charset=utf-8",
+                           pagina_sala(nombre_sala, nombre));
+        }
+        canal_cerrar(canal);
+        return;
+    }
     if (p.ruta == "/salud") {
         http_responder(canal, 200, "text/plain; charset=utf-8", "vale\n");
         canal_cerrar(canal);
@@ -1308,6 +1495,8 @@ int main(int argc, char **argv) {
         if (s.fd_web != SOCKET_INVALIDO) fds.push_back({s.fd_web, POLLIN, 0});
         size_t primero_miembro = fds.size();
         for (auto &par : s.miembros) fds.push_back({par.first, POLLIN, 0});
+        size_t primero_invitado = fds.size();
+        for (auto &par : s.invitados) fds.push_back({par.first, POLLIN, 0});
 
         auto ahora = std::chrono::steady_clock::now();
         auto espera = std::chrono::duration_cast<std::chrono::milliseconds>(siguiente - ahora).count();
@@ -1331,7 +1520,17 @@ int main(int argc, char **argv) {
         if (fds[1].revents & POLLIN) leer_audio(s);
         if (s.fd_web != SOCKET_INVALIDO && (fds[2].revents & POLLIN)) atender_web(s);
 
-        for (size_t i = primero_miembro; i < fds.size(); ++i) {
+        for (size_t i = primero_invitado; i < fds.size(); ++i) {
+            if (!(fds[i].revents & (POLLIN | POLLHUP | POLLERR))) continue;
+            auto it = s.invitados.find(fds[i].fd);
+            if (it == s.invitados.end()) continue;
+            char basura[512];
+            // Del navegador no se espera nada todavia: se lee y se tira, que es
+            // lo que ademas avisa de que se ha ido.
+            if (canal_leer(it->second->canal, basura, sizeof(basura)) <= 0) it->second->muerto = true;
+        }
+
+        for (size_t i = primero_miembro; i < primero_invitado; ++i) {
             if (!(fds[i].revents & (POLLIN | POLLHUP | POLLERR))) continue;
             auto it = s.miembros.find(fds[i].fd);
             if (it == s.miembros.end()) continue;
@@ -1351,6 +1550,7 @@ int main(int argc, char **argv) {
 
         if (std::chrono::steady_clock::now() >= siguiente) {
             mezclar_y_enviar(s);
+            atender_invitados(s);
             siguiente += std::chrono::milliseconds(20);
             if (std::chrono::steady_clock::now() - siguiente > std::chrono::seconds(1))
                 siguiente = std::chrono::steady_clock::now() + std::chrono::milliseconds(20);
