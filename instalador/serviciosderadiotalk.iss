@@ -14,7 +14,7 @@
 ; el mismo motivo: las versiones ya instaladas consultan esa ruta.
 
 #define MiApp "Servicios de Radio Talk"
-#define MiVersion "0.4.0"
+#define MiVersion "0.4.1"
 #define MiExe "ServiciosDeRadioTalk.exe"
 #define MiCarpetaVieja "Salas"
 #define MiExeViejo "Salas.exe"

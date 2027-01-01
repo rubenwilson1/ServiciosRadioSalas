@@ -9,6 +9,10 @@ Lo que hablan el servidor y la aplicación. Sirve para construir el cliente de W
 
 - Control: TCP, 9444 por defecto.
 - Audio: UDP, 9445 por defecto.
+- Web: TCP, 9446 reservado para el panel y la página del invitado (fase 2).
+  Todavía no se abre. En la VPS de pruebas no se puede usar el 8080 ni nada
+  entre 8010 y 8109: ese rango lo reserva Broadcaster Cloud para emisoras
+  nuevas.
 
 Los dos se cambian al arrancar el servidor con `--control` y `--audio`.
 

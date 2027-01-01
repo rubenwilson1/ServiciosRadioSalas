@@ -1,6 +1,6 @@
 # Estado de Servicios de Radio Talk
 
-Actualizado el 1 de enero de 2027, versión 0.4.0.
+Actualizado el 1 de enero de 2027, versión 0.4.1.
 
 ## El nombre
 
@@ -70,6 +70,8 @@ está instalado:
   compilado para Linux, `instalar.sh` (usuario del sistema, carpetas, claves,
   servicio systemd con autoarranque y reinicio, puertos en
   `/etc/sdr-talk/servidor.conf`), `desinstalar.sh` y un README con los pasos.
+  Puerto de web reservado para la fase 2: el 9446 (el 8080 no vale en la VPS de
+  pruebas, que tiene el 8010-8109 ocupado por Broadcaster Cloud).
   El instalador se puede repetir para actualizar sin tocar datos ni claves, y
   tiene `--compilar` para construir desde el código que va en el paquete si el
   binario no arranca en esa VPS. Es la **única** forma de tener el servidor:

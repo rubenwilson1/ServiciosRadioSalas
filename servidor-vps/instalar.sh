@@ -27,7 +27,7 @@ fi
 # Valores por defecto; si hay un servidor.conf al lado, manda el fichero.
 PUERTO_CONTROL=9444
 PUERTO_AUDIO=9445
-PUERTO_WEB=8080
+PUERTO_WEB=9446
 BASE_URL="https://salas.serviciosderadio.com"
 MAXIMO_POR_SALA=32
 if [ -f "$AQUI/servidor.conf" ]; then
@@ -60,7 +60,8 @@ fi
 mkdir -p "$DESTINO" "$DATOS/spool" "$CONF"
 chown -R "$USUARIO":"$USUARIO" "$DATOS"
 chmod 750 "$DATOS"
-chmod 700 "$CONF"
+chown root:"$USUARIO" "$CONF"
+chmod 750 "$CONF"
 
 echo "3. Programa"
 # El MP3 del servidor necesita libmp3lame: sin ella no compila ni arranca.
@@ -112,8 +113,10 @@ if [ ! -f "$CONF/clave-administracion" ]; then
 else
     echo "   clave de administracion ya estaba"
 fi
-chown root:root "$CONF/clave-enlaces" "$CONF/clave-administracion"
-chmod 600 "$CONF/clave-enlaces" "$CONF/clave-administracion"
+# Las claves las tiene que leer el servicio, que va con su propio usuario:
+# root como dueno y el grupo del servicio, sin permiso para nadie mas.
+chown root:"$USUARIO" "$CONF/clave-enlaces" "$CONF/clave-administracion"
+chmod 640 "$CONF/clave-enlaces" "$CONF/clave-administracion"
 
 if [ ! -f "$CONF/servidor.conf" ]; then
     cat > "$CONF/servidor.conf" <<CONF_FIN
