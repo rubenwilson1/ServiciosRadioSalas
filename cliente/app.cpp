@@ -171,12 +171,12 @@ private:
         micro_->SetSelection(0);
 
         altavoces_->Clear();
-        altavoces_.clear();
+        ids_altavoces_.clear();
         altavoces_->Append(U8("(el del sistema)"));
-        altavoces_.emplace_back();
+        ids_altavoces_.emplace_back();
         for (auto &d : MotorAudio::dispositivos(false)) {
             altavoces_->Append(wxString::FromUTF8(d.nombre));
-            altavoces_.push_back(d.id);
+            ids_altavoces_.push_back(d.id);
         }
         altavoces_->SetSelection(0);
     }
@@ -189,8 +189,8 @@ private:
 
     std::wstring AltavocesElegidos() {
         int i = altavoces_->GetSelection();
-        if (i < 0 || static_cast<size_t>(i) >= altavoces_.size()) return std::wstring();
-        return altavoces_[static_cast<size_t>(i)];
+        if (i < 0 || static_cast<size_t>(i) >= ids_altavoces_.size()) return std::wstring();
+        return ids_altavoces_[static_cast<size_t>(i)];
     }
 
     void IniciarCaptura() {
@@ -470,7 +470,7 @@ private:
     std::atomic<bool> en_sala_{false};
     std::atomic<uint8_t> codec_sala_{static_cast<uint8_t>(PCM16E)};
     std::vector<std::wstring> micros_;
-    std::vector<std::wstring> altavoces_;
+    std::vector<std::wstring> ids_altavoces_;
     std::string error_audio_;
     wxStaticText *estado_ = nullptr;
     wxButton *botonConectar_ = nullptr;

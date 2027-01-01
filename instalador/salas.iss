@@ -3,7 +3,7 @@
 ; actualizador apuntando al canal dev o stable del hosting.
 
 #define MiApp "Salas"
-#define MiVersion "0.1.1"
+#define MiVersion "0.2.0"
 #define MiExe "Salas.exe"
 
 [Setup]
