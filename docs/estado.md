@@ -167,3 +167,23 @@ servicio.
   `https://talk.serviciosderadio.com:9446`, que es la dirección que llevan los
   enlaces de activación. Para que sea sin puerto hace falta que nginx haga de
   proxy del nombre `talk` al 9446, y eso está sin decidir.
+
+## La clave de firma de Android (1 de enero)
+
+Hasta la 0.1.1 el APK salía firmado como debug, con una clave distinta en cada
+compilación: Android no deja instalar una versión encima de otra firmada con
+otra clave, así que cada entrega obligaba a desinstalar.
+
+Ya hay clave de verdad:
+
+- Alias `talk`, RSA 4096, válida 10000 días, DN `CN=Servicios de Radio,
+  O=Servicios de Radio, L=Madrid, C=ES`.
+- Huella SHA-256 del certificado:
+  `D5:AB:5B:FE:4D:5C:28:D3:3E:B0:71:B4:70:11:44:5F:2D:C0:61:3C:6D:74:A1:4B:9B:D2:FB:00:40:6B:63:99`.
+- El almacén está en los secretos del repositorio (`ANDROID_KEYSTORE_B64` y
+  las contraseñas) y el fichero, fuera del repositorio, en
+  `/workspace/llaves-firma/android/servicios-de-radio-talk.jks`. La contraseña
+  está en la bóveda, en «Servicios de Radio Talk: clave de firma de Android».
+- El APK de publicación se compila con `assembleRelease`; si faltan los
+  secretos se compila igual pero firmado como debug, y el trabajo lo dice.
+- Primera versión firmada así: la 0.1.2.
