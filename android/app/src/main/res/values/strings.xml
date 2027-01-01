@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Servicios de Radio Talk</string>
+    <string name="sin_conectar">Sin conectar</string>
+    <string name="servidor">Servidor</string>
+    <string name="usuario">Usuario</string>
+    <string name="clave">Contraseña</string>
+    <string name="conectar">Conectar</string>
+    <string name="salas">Salas</string>
+    <string name="nueva_sala">Nombre de la sala nueva</string>
+    <string name="crear_sala">Crear sala</string>
+    <string name="chat">Chat de la sala</string>
+    <string name="mensaje">Mensaje</string>
+    <string name="enviar">Enviar</string>
+    <string name="hablar">Hablar</string>
+    <string name="hablando">Hablando. Toca para callar</string>
+    <string name="faltan_datos">Escribe el usuario y la contraseña</string>
+    <string name="no_conecta">No puedo conectar con %1$s</string>
+    <string name="credenciales">Usuario o contraseña incorrectos, o cuenta sin activar</string>
+    <string name="conectado">Conectado como %1$s</string>
+    <string name="entrar_en">Entrar en %1$s</string>
+    <string name="no_entra">No se puede entrar en %1$s</string>
+    <string name="en_sala">En la sala %1$s</string>
+    <string name="sala_creada">Sala %1$s creada</string>
+    <string name="no_crea">No se pudo crear la sala</string>
+    <string name="privado">(privado) </string>
+    <string name="expulsado">Te han sacado de la sala</string>
+    <string name="audio_listo">Audio listo: %1$d Hz, %2$d canal(es)</string>
+</resources>
