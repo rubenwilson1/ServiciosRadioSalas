@@ -68,6 +68,11 @@ ESTADO <usuario> <activada|pendiente>
 PERMISO <usuario> <crear|no-crear>
 : Solo el administrador. Decide si esa cuenta puede crear salas.
 
+CLAVE <usuario> <clave-nueva>
+: Cambia la contraseña de una cuenta. El administrador puede cambiarla a
+  cualquiera; cada usuario, la suya. Responde `BIEN clave <usuario>`, o
+  `ERROR sin-permiso`, `ERROR no-existe`, `ERROR clave-corta`.
+
 BAJA <usuario>
 : Solo el administrador.
 

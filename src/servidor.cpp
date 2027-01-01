@@ -476,6 +476,19 @@ void atender_orden(Servidor &s, Miembro &m, const std::string &linea) {
         responder(m, "BIEN alta " + p[1] + " pendiente de activar " + base + "/activar?t=" + token);
         return;
     }
+    if (orden == "clave") {
+        // Cambiar la contrasena: el administrador, la de cualquiera; cada uno, la suya.
+        if (p.size() < 3) { responder(m, "ERROR faltan-datos"); return; }
+        if (!m.administrador && m.usuario != p[1]) { responder(m, "ERROR sin-permiso"); return; }
+        if (p[2].size() < 4) { responder(m, "ERROR clave-corta"); return; }
+        auto it = s.cuentas.find(p[1]);
+        if (it == s.cuentas.end()) { responder(m, "ERROR no-existe"); return; }
+        it->second.sal = hex_aleatorio(8);
+        it->second.hash = hash_clave(it->second.sal, p[2]);
+        guardar_cuentas(s);
+        responder(m, "BIEN clave " + p[1]);
+        return;
+    }
     if (orden == "baja") {
         if (!m.administrador) { responder(m, "ERROR sin-permiso"); return; }
         if (p.size() < 2) { responder(m, "ERROR faltan-datos"); return; }
