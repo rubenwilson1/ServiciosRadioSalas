@@ -1,0 +1,59 @@
+# Estado de Salas
+
+Actualizado el 1 de enero de 2027, versión 0.1.1.
+
+## Hecho y funcionando
+
+- **Generador y verificador de enlaces** (`srsalas-enlaces`): enlace firmado
+  (HMAC) con sala, rol, caducidad y nonce; no necesita base de datos. Formatos
+  web y de aplicación (`salas://`).
+- **Servidor** (`srsalas-servidor`): control TCP y audio UDP; mezcla en el
+  servidor; PCM 16 kHz y 48 kHz, estéreo; MP3 cuando se compila con libmp3lame.
+- **Cuentas**: solo las crea el administrador (`ALTA`), quedan pendientes hasta
+  activarlas con el enlace (`ACTIVAR`), permiso por usuario para crear salas,
+  cuotas de archivos por usuario.
+- **Salas**: públicas y privadas; las privadas solo las ve y entra quien las
+  pidió y fue aprobado, o el administrador; invitación por enlace.
+- **Chat** de sala y privado entre usuarios registrados.
+- **Archivos** entre usuarios y a la sala, por trozos, con cuota; lo que llega
+  a alguien desconectado se guarda en disco (`--spool`) y se entrega al entrar.
+- **Persistencia**: cuentas y salas en ficheros de texto; cola diferida en
+  disco.
+- **Aplicación de Windows** (0.1.1): campos de servidor, usuario y contraseña;
+  botón "Servidor en este PC" que arranca el servidor incluido; crear sala,
+  listar, entrar, chat de sala, enviar archivo.
+- **Instalador** con cliente y servidor, y canal de actualización en el
+  registro.
+- **Compilación** en GitHub Actions y publicación de la compilación de
+  desarrollo en el hosting.
+
+## Lo siguiente, en orden
+
+1. **Audio en la aplicación de Windows**: captura y reproducción (WASAPI o
+   WinMM) sobre `nucleo.h`. Es lo único que falta para que una sala se pueda
+   probar de verdad. En el servidor ya está hecho.
+2. **Gestión de cuentas en la aplicación**: alta, activación sin correo (el
+   administrador activa a mano), permiso para crear salas y cuotas.
+3. **Segunda cuenta y prueba entre dos PCs**: depende del punto 2.
+4. **Web**: página de la sala con invitado por WebRTC (entrar, hablar y
+   escuchar en el navegador), accesible con NVDA; y el endpoint que activa una
+   cuenta desde el enlace del correo.
+5. **Cliente Android** con TalkBack, mismas funciones.
+6. **Antes de producción**: cambiar el hash de contraseñas (hoy SHA-256 con
+   sal) por uno lento tipo PBKDF2; y decidir el despliegue real del servidor
+   (hosting compartido no sirve para TCP/UDP arbitrarios: hace falta VPS).
+
+## Detalles que conviene saber
+
+- En Windows el servidor se compila **sin MP3** (`SRSALAS_SIN_MP3`): las salas
+  van en PCM. El cliente pide PCM por defecto.
+- La clave de administrador de un PC se genera sola la primera vez y se guarda
+  en `%APPDATA%\Salas\admin-inicial.txt`. Borrar `cuentas.txt` la regenera y
+  pierde las cuentas creadas.
+- Los datos del servidor en Windows van a `%APPDATA%\Salas`
+  (`cuentas.txt`, `spool`, `servidor.log`).
+- El enlace de activación de una cuenta apunta a
+  `https://salas.serviciosderadio.com/activar?t=...`, que todavía no existe.
+- El canal dev del hosting tiene `Salas-0.1.0.exe`, que no sirve (no lleva
+  servidor) y no se ha podido borrar por FTP; usar siempre la versión que diga
+  `version.txt`.
