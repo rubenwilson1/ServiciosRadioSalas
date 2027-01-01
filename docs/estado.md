@@ -1,6 +1,6 @@
 # Estado de Servicios de Radio Talk
 
-Actualizado el 1 de enero de 2027, versión 0.3.0.
+Actualizado el 1 de enero de 2027, versión 0.4.0.
 
 ## El nombre
 
@@ -43,9 +43,10 @@ está instalado:
   a alguien desconectado se guarda en disco (`--spool`) y se entrega al entrar.
 - **Persistencia**: cuentas y salas en ficheros de texto; cola diferida en
   disco.
-- **Aplicación de Windows** (0.3.0): campos de servidor, usuario y contraseña;
-  botón "Servidor en este PC" que arranca el servidor incluido; crear sala,
-  listar, entrar, chat de sala, enviar archivo.
+- **Aplicación de Windows** (0.4.0): solo cliente. Campos de servidor, usuario y
+  contraseña; crear sala, listar, entrar, chat de sala, enviar archivo. Ya no
+  lleva el servidor dentro ni tiene el botón "Servidor en este PC": se quitó el
+  1 de enero a petición de Rubén, porque el servidor va aparte, en la VPS.
 - **Audio en la aplicación** (desde la 0.2.0): micrófono y altavoces por WASAPI
   en modo compartido, con la lista de dispositivos para elegirlos. Se habla con
   Alt+1 (abre y cierra) o con el botón "Micrófono (Alt+1)"; Alt+2 cierra el
@@ -71,8 +72,8 @@ está instalado:
   `/etc/sdr-talk/servidor.conf`), `desinstalar.sh` y un README con los pasos.
   El instalador se puede repetir para actualizar sin tocar datos ni claves, y
   tiene `--compilar` para construir desde el código que va en el paquete si el
-  binario no arranca en esa VPS. El servidor de dentro de la aplicación de
-  Windows no cambia: ese es para probar en un PC.
+  binario no arranca en esa VPS. Es la **única** forma de tener el servidor:
+  desde la 0.4.0 la aplicación de Windows es solo cliente.
 - **Compilación** en GitHub Actions y publicación de la compilación de
   desarrollo en el hosting.
 
@@ -99,8 +100,8 @@ está instalado:
 - La clave de administrador de un PC se genera sola la primera vez y se guarda
   en `%APPDATA%\Salas\admin-inicial.txt`. Borrar `cuentas.txt` la regenera y
   pierde las cuentas creadas.
-- Los datos del servidor en Windows van a `%APPDATA%\Salas`
-  (`cuentas.txt`, `spool`, `servidor.log`).
+- La carpeta `%APPDATA%\Salas` que usaba el servidor de dentro de la app (hasta
+  la 0.3.0) se queda donde está, pero la aplicación ya no la lee.
 - El enlace de activación de una cuenta apunta a
   `https://salas.serviciosderadio.com/activar?t=...`, que todavía no existe.
 - El canal dev del hosting tiene `Salas-0.1.0.exe` y `Salas-0.2.0.exe`, que ya

@@ -3,6 +3,8 @@
 // Interfaz con wxWidgets, accesible con NVDA, sobre el nucleo de cliente/nucleo.h
 // y el audio de cliente/audio-wasapi.h.
 //
+// Es solo cliente: el servidor va aparte, en su paquete para VPS (servidor-vps).
+//
 // Lo que hace hoy: entrar con cuenta, listar salas, crear sala publica, unirse,
 // ver los participantes, chat de sala, enviar archivo, elegir microfono y
 // altavoces, y hablar y escuchar en la sala (Alt+1 abre el microfono, Alt+2 lo
@@ -15,22 +17,16 @@
 #include <wx/file.h>
 #include <wx/filename.h>
 #include <wx/timer.h>
-#include <wx/stdpaths.h>
 #include <wx/numdlg.h>
 #include <wx/tglbtn.h>
 #include <wx/utils.h>
 
 #include <atomic>
 #include <chrono>
-#include <fstream>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
-
-#ifdef _WIN32
-#include <windows.h>
-#endif
 
 #include "audio-wasapi.h"
 #include "formato-audio.h"
@@ -297,10 +293,7 @@ public:
         estado_ = new wxStaticText(panel, wxID_ANY, U8("Sin conectar"));
         botonConectar_ = new wxButton(panel, wxID_ANY, U8("Conectar"));
         botonConectar_->Bind(wxEVT_BUTTON, &VentanaSalas::AlConectar, this);
-        botonLocal_ = new wxButton(panel, wxID_ANY, U8("Servidor en este PC"));
-        botonLocal_->Bind(wxEVT_BUTTON, &VentanaSalas::AlServidorLocal, this);
         filaArriba->Add(estado_, 1, wxALIGN_CENTER_VERTICAL | wxALL, 6);
-        filaArriba->Add(botonLocal_, 0, wxALL, 6);
         filaArriba->Add(botonConectar_, 0, wxALL, 6);
         vertical->Add(filaArriba, 0, wxEXPAND);
 
@@ -562,74 +555,6 @@ private:
         AlListar();
     }
 
-    // Arranca el servidor en este mismo PC, sin ventana ni configuracion.
-    void AlServidorLocal(wxCommandEvent &) {
-        wxString carpeta = CarpetaDatos();
-        if (!wxFileName::DirExists(carpeta))
-            wxFileName::Mkdir(carpeta, wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL);
-        wxFileName exe(wxStandardPaths::Get().GetExecutablePath());
-        wxString rutaServidor = exe.GetPathWithSep() + "ServiciosDeRadioTalk-servidor.exe";
-        if (!wxFileName::FileExists(rutaServidor)) {
-            wxMessageBox(U8("No encuentro ServiciosDeRadioTalk-servidor.exe junto a la aplicación."),
-                         U8("Servidor en este PC"), wxOK | wxICON_ERROR, this);
-            return;
-        }
-        wxString orden = "\"" + rutaServidor + "\" --control 9444 --audio 9445"
-                         " --cuentas-file \"" + carpeta + "\\cuentas.txt\""
-                         " --spool \"" + carpeta + "\\spool\""
-                         " --log \"" + carpeta + "\\servidor.log\"";
-#ifdef _WIN32
-        STARTUPINFOA arranque{};
-        arranque.cb = sizeof(arranque);
-        arranque.dwFlags = STARTF_USESHOWWINDOW;
-        arranque.wShowWindow = SW_HIDE;
-        PROCESS_INFORMATION proceso{};
-        std::string linea = orden.ToStdString();
-        if (!CreateProcessA(nullptr, linea.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
-                            nullptr, nullptr, &arranque, &proceso)) {
-            wxMessageBox(U8("No pude arrancar el servidor."), U8("Servidor en este PC"),
-                         wxOK | wxICON_ERROR, this);
-            return;
-        }
-        CloseHandle(proceso.hThread);
-        CloseHandle(proceso.hProcess);
-#else
-        wxExecute(orden, wxEXEC_ASYNC);
-#endif
-        wxMilliSleep(1500);
-        servidor_->SetValue("127.0.0.1");
-        estado_->SetLabel(U8("Servidor en este PC en marcha"));
-        LeerAdminInicial();
-    }
-
-    // La clave del administrador la genera el servidor la primera vez y la deja
-    // en admin-inicial.txt; aqui se le muestra y se rellenan los campos.
-    void LeerAdminInicial() {
-        wxString ruta = CarpetaDatos() + "\\admin-inicial.txt";
-        std::ifstream f(ruta.ToStdString());
-        if (!f) return;
-        std::string usuario, clave, linea;
-        while (std::getline(f, linea)) {
-            if (linea.rfind("usuario=", 0) == 0) usuario = linea.substr(8);
-            else if (linea.rfind("clave=", 0) == 0) clave = linea.substr(6);
-        }
-        if (usuario.empty() || clave.empty()) return;
-        usuario_->SetValue(wxString::FromUTF8(usuario));
-        clave_->SetValue(wxString::FromUTF8(clave));
-        wxMessageBox(U8("Cuenta de administrador de este PC.\n\nUsuario: ") +
-                         wxString::FromUTF8(usuario) + U8("\nContraseña: ") +
-                         wxString::FromUTF8(clave) +
-                         U8("\n\nYa está escrita en los campos de arriba. Pulsa Conectar."),
-                     U8("Servidor en este PC"), wxOK | wxICON_INFORMATION, this);
-    }
-
-    // Los datos siguen en %APPDATA%\Salas a proposito: si la carpeta cambiara
-    // con el nombre nuevo, las instalaciones que ya existen perderian sus
-    // cuentas, sus salas y la clave del administrador.
-    wxString CarpetaDatos() {
-        return wxFileName(wxStandardPaths::Get().GetUserConfigDir(), "Salas").GetFullPath();
-    }
-
     void AlListar() {
         if (!cliente_) return;
         salas_->Clear();
@@ -749,7 +674,6 @@ private:
     std::string error_audio_;
     wxStaticText *estado_ = nullptr;
     wxButton *botonConectar_ = nullptr;
-    wxButton *botonLocal_ = nullptr;
     wxTextCtrl *servidor_ = nullptr;
     wxTextCtrl *usuario_ = nullptr;
     wxTextCtrl *clave_ = nullptr;

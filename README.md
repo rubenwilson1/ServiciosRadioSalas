@@ -4,6 +4,9 @@ Servicios de Radio Talk: salas de audio por internet. Se entra desde la web o
 desde la aplicación, se habla y se escucha, con chat y envío de archivos. Todo
 el núcleo está en C++; el PHP queda solo para la capa web.
 
+La aplicación de Windows es **solo cliente**. El servidor va aparte, en el
+paquete para VPS de `servidor-vps/`.
+
 La plataforma se llamó Salas hasta el 1 de enero de 2027. Los nombres internos
 que empiezan por `srsalas` y el esquema de enlace `salas://` se conservan: los
 leen el servidor, las pruebas y los enlaces ya repartidos.
@@ -20,8 +23,8 @@ leen el servidor, las pruebas y los enlaces ya repartidos.
   - `redes.h`: capa de red para Linux y Windows.
   - `mp3.h` / `mp3-nulo.h`: MP3 con libmp3lame, o sin MP3 en compilaciones que
     no la tienen (Windows va en PCM).
-- `cliente/` — aplicación de Windows con wxWidgets (`app.cpp`) sobre el núcleo
-  del cliente (`nucleo.h`), más el actualizador.
+- `cliente/` — aplicación de Windows (solo cliente) con wxWidgets (`app.cpp`)
+  sobre el núcleo del cliente (`nucleo.h`), más el actualizador.
   - `audio-wasapi.h`: micrófono y altavoces por WASAPI en modo compartido.
   - `formato-audio.h`: convierte los 20 ms del micrófono al formato de la sala.
   - `cola-audio.h`: búfer de reproducción, que crece cuando hay pérdidas.
@@ -43,8 +46,9 @@ leen el servidor, las pruebas y los enlaces ya repartidos.
 
 GitHub Actions, workflow `.github/workflows/windows.yml`: wxWidgets por vcpkg
 (estático), CMake y el instalador con Inno Setup. El resultado es
-`ServiciosDeRadioTalk-x.y.z.exe`, que lleva dentro `ServiciosDeRadioTalk.exe` y
-`ServiciosDeRadioTalk-servidor.exe`.
+`ServiciosDeRadioTalk-x.y.z.exe`, que lleva dentro el cliente
+`ServiciosDeRadioTalk.exe`. El servidor no va aquí: se compila en el trabajo
+`servidor-linux` y sale como paquete para VPS.
 
 ## Ejecutar el servidor a mano
 

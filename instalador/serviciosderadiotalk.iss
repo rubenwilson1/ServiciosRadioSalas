@@ -2,17 +2,20 @@
 ; Instala encima de la version anterior, nunca en paralelo, y deja el
 ; actualizador apuntando al canal dev o stable del hosting.
 ;
+; La aplicacion es SOLO CLIENTE: el servidor va aparte, en su paquete para VPS
+; (servidor-vps). Hasta la 0.3.0 el instalador llevaba tambien el servidor y la
+; aplicacion lo arrancaba en el mismo PC; eso ya no existe.
+;
 ; La version anterior se llamaba "Salas" y vivia en su propia carpeta: antes de
 ; instalar se quita, para que nadie acabe con dos programas iguales.
-; Los datos del servidor siguen en %APPDATA%\Salas: la aplicacion los busca ahi
-; a proposito, para no perder las cuentas de las instalaciones que ya existen.
+; Los datos del servidor que llevaba la 0.3.0 en %APPDATA%\Salas no se tocan:
+; se quedan ahi por si hicieran falta, aunque la aplicacion ya no los usa.
 ; El canal de actualizacion sigue siendo software/updates/salas del hosting por
 ; el mismo motivo: las versiones ya instaladas consultan esa ruta.
 
 #define MiApp "Servicios de Radio Talk"
-#define MiVersion "0.3.0"
+#define MiVersion "0.4.0"
 #define MiExe "ServiciosDeRadioTalk.exe"
-#define MiServidor "ServiciosDeRadioTalk-servidor.exe"
 #define MiCarpetaVieja "Salas"
 #define MiExeViejo "Salas.exe"
 
@@ -40,10 +43,12 @@ RestartApplications=no
 ; Accesos directos de la version anterior, que se llamaba Salas.
 Type: files; Name: "{group}\Salas.lnk"
 Type: files; Name: "{autodesktop}\Salas.lnk"
+; El servidor que llevaba dentro la aplicacion hasta la 0.3.0. Ahora va aparte.
+Type: files; Name: "{app}\ServiciosDeRadioTalk-servidor.exe"
+Type: files; Name: "{app}\Salas-servidor.exe"
 
 [Files]
 Source: "..\build\Release\{#MiExe}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\build\Release\{#MiServidor}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build\Release\*.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]
