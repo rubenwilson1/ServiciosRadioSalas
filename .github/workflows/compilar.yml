@@ -115,7 +115,8 @@ jobs:
         run: |
           set -euo pipefail
           APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
-          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$APK" | head -5
+          HERRAMIENTAS=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          "${HERRAMIENTAS}apksigner" verify --print-certs "$APK" | head -5
 
       - uses: actions/upload-artifact@v4
         with:
