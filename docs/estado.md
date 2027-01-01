@@ -72,6 +72,13 @@ está instalado:
   `/etc/sdr-talk/servidor.conf`), `desinstalar.sh` y un README con los pasos.
   Puerto de web reservado para la fase 2: el 9446 (el 8080 no vale en la VPS de
   pruebas, que tiene el 8010-8109 ocupado por Broadcaster Cloud).
+- **Servidor en la VPS de pruebas** (1 de enero): servicio `sdr-talk` en
+  38.9.101.176 (`pruebas.serviciosderadio.com`), control TCP 9444 y audio UDP
+  9445, con autoarranque. Comprobado desde fuera con dos clientes a la vez.
+  La dirección de los enlaces (`BASE_URL`) sigue siendo
+  `https://salas.serviciosderadio.com`, pendiente de decidir el dominio; el
+  README del paquete explica cómo cambiarla sin romper los enlaces ya
+  repartidos.
   El instalador se puede repetir para actualizar sin tocar datos ni claves, y
   tiene `--compilar` para construir desde el código que va en el paquete si el
   binario no arranca en esa VPS. Es la **única** forma de tener el servidor:

@@ -49,6 +49,27 @@ posterior), acceso por SSH como root o con `sudo`, y dos puertos libres.
 
 Los datos, las claves y las cuentas no se tocan al reinstalar.
 
+## Cambiar el dominio de los enlaces
+
+Los enlaces de invitación a una sala y los de activación de cuentas llevan la
+dirección que diga `BASE_URL`. Hoy apunta a `https://salas.serviciosderadio.com`,
+que todavía no existe; cuando se decida el dominio definitivo:
+
+1. Crear en el DNS un registro A del dominio (por ejemplo
+   `talk.serviciosderadio.com`) apuntando a la IP de la VPS.
+2. Editar la dirección:
+
+       nano /etc/sdr-talk/servidor.conf
+
+   y ponerla en `BASE_URL`, entre comillas.
+3. Volver a ejecutar el instalador para que el servicio la tome:
+
+       sudo ./instalar.sh
+
+Los enlaces que ya se hayan repartido no se rompen: el sello del enlace no
+lleva el dominio dentro, solo la sala, el rol y la caducidad. El dominio nuevo
+tiene que tener HTTPS cuando llegue la página web (fase 2, puerto 9446).
+
 ## Ver como va
 
     systemctl status sdr-talk
