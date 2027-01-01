@@ -20,6 +20,7 @@ inline int iniciar_redes() { WSADATA d; return WSAStartup(MAKEWORD(2, 2), &d); }
 inline int esperar(pollfd *p, int n, int ms) { return WSAPoll(p, n, ms); }
 #else
 #include <arpa/inet.h>
+#include <netdb.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>

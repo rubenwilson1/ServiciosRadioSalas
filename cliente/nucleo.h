@@ -37,7 +37,8 @@ public:
         sockaddr_in dir{};
         dir.sin_family = AF_INET;
         dir.sin_port = htons(static_cast<uint16_t>(puerto));
-        if (::inet_pton(AF_INET, host.c_str(), &dir.sin_addr) != 1) return false;
+        // Vale un nombre (pruebas.serviciosderadio.com) o una IP.
+        if (!resolver(host, dir.sin_addr)) return false;
         if (::connect(fd_, reinterpret_cast<sockaddr *>(&dir), sizeof(dir)) < 0) return false;
         if (!orden("HOLA 1", respuesta_) || respuesta_.rfind("BIEN", 0) != 0) return false;
         auto p = trocear(respuesta_);
@@ -47,7 +48,7 @@ public:
         udp_ = static_cast<socket_t>(::socket(AF_INET, SOCK_DGRAM, 0));
         destino_.sin_family = AF_INET;
         destino_.sin_port = htons(static_cast<uint16_t>(puerto_audio_));
-        ::inet_pton(AF_INET, host.c_str(), &destino_.sin_addr);
+        if (!resolver(host, destino_.sin_addr)) return false;
         return udp_ != SOCKET_INVALIDO;
     }
 
@@ -250,6 +251,20 @@ public:
     const std::string &codec() const { return codec_; }
 
 private:
+    // Traduce el nombre del servidor a una dirección. Antes solo valía una IP,
+    // que es lo que dejaba fuera a quien escribía el nombre del dominio.
+    static bool resolver(const std::string &host, in_addr &salida) {
+        addrinfo pistas{};
+        pistas.ai_family = AF_INET;
+        pistas.ai_socktype = SOCK_STREAM;
+        addrinfo *lista = nullptr;
+        if (::getaddrinfo(host.c_str(), nullptr, &pistas, &lista) != 0 || lista == nullptr)
+            return false;
+        salida = reinterpret_cast<sockaddr_in *>(lista->ai_addr)->sin_addr;
+        ::freeaddrinfo(lista);
+        return true;
+    }
+
     bool orden(const std::string &linea, std::string &respuesta) {
         if (fd_ == SOCKET_INVALIDO) return false;
         std::string datos = linea + "\n";

@@ -52,6 +52,7 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var vivo = true
     @Volatile private var hablando = false
     @Volatile private var enSala = false
+    @Volatile private var conectado = false
     @Volatile private var codec = "pcm16e"
     private val micro = ShortArray(320)
     private val altavoz = ShortArray(3840)
@@ -153,29 +154,44 @@ class MainActivity : AppCompatActivity() {
     // ---------- conexión ----------
 
     private fun conectar() {
-        val host = campoServidor.text.toString().trim().ifEmpty { "127.0.0.1" }
+        val host = campoServidor.text.toString().trim()
+                .removePrefix("https://").removePrefix("http://").trimEnd('/')
+                .substringBefore(':')
+                .ifEmpty { "pruebas.serviciosderadio.com" }
         val usuario = campoUsuario.text.toString().trim()
         val clave = campoClave.text.toString()
         if (usuario.isEmpty() || clave.isEmpty()) {
             campoEstado.text = getString(R.string.faltan_datos)
             return
         }
-        if (!Nucleo.conectar(maneja, host, 9444)) {
-            campoEstado.text = getString(R.string.no_conecta, host)
-            return
-        }
-        if (!Nucleo.entrar(maneja, usuario, clave)) {
-            campoEstado.text = getString(R.string.credenciales)
-            return
-        }
-        administrador = Nucleo.administrador(maneja)
-        campoEstado.text = getString(R.string.conectado, usuario)
-        listarSalas()
+        // La red va fuera del hilo de la pantalla, que si no se queda congelada
+        // mientras se resuelve el nombre del servidor y se conecta.
+        campoEstado.text = getString(R.string.conectando)
+        botonConectar.isEnabled = false
+        Thread {
+            val okConectar = Nucleo.conectar(maneja, host, 9444)
+            val okEntrar = okConectar && Nucleo.entrar(maneja, usuario, clave)
+            val admin = okEntrar && Nucleo.administrador(maneja)
+            val salas = if (okEntrar) Nucleo.listar(maneja) else emptyArray<String>()
+            runOnUiThread {
+                botonConectar.isEnabled = true
+                when {
+                    !okConectar -> campoEstado.text = getString(R.string.no_conecta, host)
+                    !okEntrar -> campoEstado.text = getString(R.string.credenciales)
+                    else -> {
+                        administrador = admin
+                        conectado = true
+                        campoEstado.text = getString(R.string.conectado, usuario)
+                        mostrarSalas(salas)
+                    }
+                }
+            }
+        }.start()
     }
 
-    private fun listarSalas() {
+    private fun mostrarSalas(salas: Array<String>) {
         listaSalas.removeAllViews()
-        for (linea in Nucleo.listar(maneja)) {
+        for (linea in salas) {
             // Cada linea es: SALA <nombre> <publica|privada> <personas> <codec>
             val partes = linea.split(" ")
             if (partes.size < 2) continue
@@ -190,27 +206,41 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun entrarEnSala(nombre: String) {
-        if (!Nucleo.unirse(maneja, nombre)) {
-            campoEstado.text = getString(R.string.no_entra, nombre)
-            return
-        }
-        codec = Nucleo.codec(maneja)
-        enSala = true
-        botonHablar.isEnabled = true
-        campoEstado.text = getString(R.string.en_sala, nombre)
-        abrirAudio()
+        Thread {
+            val dentro = Nucleo.unirse(maneja, nombre)
+            val formato = if (dentro) Nucleo.codec(maneja) else codec
+            runOnUiThread {
+                if (!dentro) {
+                    campoEstado.text = getString(R.string.no_entra, nombre)
+                    return@runOnUiThread
+                }
+                codec = formato
+                enSala = true
+                botonHablar.isEnabled = true
+                campoEstado.text = getString(R.string.en_sala, nombre)
+                abrirAudio()
+            }
+        }.start()
     }
 
     private fun crearSala() {
         val nombre = campoNuevaSala.text.toString().trim()
         if (nombre.isEmpty()) return
-        if (Nucleo.crear(maneja, nombre, true)) {
-            campoNuevaSala.setText("")
-            listarSalas()
-            campoEstado.text = getString(R.string.sala_creada, nombre)
-        } else {
-            campoEstado.text = getString(R.string.no_crea)
-        }
+        botonCrear.isEnabled = false
+        Thread {
+            val creada = Nucleo.crear(maneja, nombre, true)
+            val salas = if (creada) Nucleo.listar(maneja) else emptyArray<String>()
+            runOnUiThread {
+                botonCrear.isEnabled = true
+                if (creada) {
+                    campoNuevaSala.setText("")
+                    mostrarSalas(salas)
+                    campoEstado.text = getString(R.string.sala_creada, nombre)
+                } else {
+                    campoEstado.text = getString(R.string.no_crea)
+                }
+            }
+        }.start()
     }
 
     private fun enviarChat() {
@@ -282,7 +312,7 @@ class MainActivity : AppCompatActivity() {
         hilo = Thread {
             val paquete = ShortArray(3840)
             while (vivo) {
-                if (maneja != 0L) {
+                if (maneja != 0L && conectado) {
                     val lineas = Nucleo.atender(maneja)
                     if (lineas.isNotEmpty()) {
                         runOnUiThread { lineas.forEach(::procesarLinea) }

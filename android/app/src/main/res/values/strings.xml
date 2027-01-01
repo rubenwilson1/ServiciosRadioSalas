@@ -17,6 +17,7 @@
     <string name="faltan_datos">Escribe el usuario y la contraseña</string>
     <string name="no_conecta">No puedo conectar con %1$s</string>
     <string name="credenciales">Usuario o contraseña incorrectos, o cuenta sin activar</string>
+    <string name="conectando">Conectando…</string>
     <string name="conectado">Conectado como %1$s</string>
     <string name="entrar_en">Entrar en %1$s</string>
     <string name="no_entra">No se puede entrar en %1$s</string>
