@@ -142,3 +142,28 @@ a pedir usuario y contraseña.
   fuera del hilo de la pantalla, con el aviso «Conectando…». El campo del
   servidor acepta también `host:9444` o un enlace pegado, y se queda con el
   nombre.
+
+## La web del servidor por https (1 de enero)
+
+El certificado de `talk.serviciosderadio.com` se sacó con certbot y el reto de
+DNS de cPanel (ganchos `/root/talk-auth.sh` y `/root/talk-clean.sh` en la VPS de
+pruebas; la contraseña de cPanel para los ganchos está en
+`/root/talk-cpanel.pass`, solo de root, porque la renovación la necesita).
+Caduca el 1 de abril de 2027 y certbot renueva solo: el fichero de renovación
+guarda los dos ganchos, y el gancho de después de renovar
+(`/etc/letsencrypt/renewal-hooks/deploy/sdr-talk-certificado.sh`, lo deja el
+instalador) copia el certificado nuevo a `/etc/sdr-talk/tls` y reinicia el
+servicio.
+
+- Servidor 0.4.4: opciones `--web-cert` y `--web-clave`, TLS 1.2 o mejor con
+  OpenSSL. Sin ellas la web sigue por http, como antes. El binario se compila
+  con `make srsalas-servidor TLS=1`; sin `TLS=1` no lleva OpenSSL.
+- `servidor.conf`: `CERT_ORIGEN` con la carpeta de letsencrypt. Vacío = sin
+  https. El instalador copia `fullchain.pem` y `privkey.pem` a
+  `/etc/sdr-talk/tls` (el servicio va con su usuario y no puede leer
+  letsencrypt) y monta las dos opciones.
+- En la VPS de pruebas: puerto 9446 abierto en ufw, la web responde por
+  https con certificado válido, y `BASE_URL` es
+  `https://talk.serviciosderadio.com:9446`, que es la dirección que llevan los
+  enlaces de activación. Para que sea sin puerto hace falta que nginx haga de
+  proxy del nombre `talk` al 9446, y eso está sin decidir.
