@@ -1,6 +1,6 @@
 # Estado de Salas
 
-Actualizado el 1 de enero de 2027, versión 0.1.1.
+Actualizado el 1 de enero de 2027, versión 0.2.0.
 
 ## Hecho y funcionando
 
@@ -19,9 +19,17 @@ Actualizado el 1 de enero de 2027, versión 0.1.1.
   a alguien desconectado se guarda en disco (`--spool`) y se entrega al entrar.
 - **Persistencia**: cuentas y salas en ficheros de texto; cola diferida en
   disco.
-- **Aplicación de Windows** (0.1.1): campos de servidor, usuario y contraseña;
+- **Aplicación de Windows** (0.2.0): campos de servidor, usuario y contraseña;
   botón "Servidor en este PC" que arranca el servidor incluido; crear sala,
   listar, entrar, chat de sala, enviar archivo.
+- **Audio en la aplicación** (nuevo en 0.2.0): micrófono y altavoces por WASAPI
+  en modo compartido, con la lista de dispositivos para elegirlos. Se habla con
+  Alt+1 (abre y cierra) o con el botón "Micrófono (Alt+1)"; Alt+2 cierra el
+  micrófono. El paquete que sale va en el formato de la sala (mono o estéreo, 16
+  o 48 kHz) y lo que llega pasa por un búfer que crece cuando hay pérdidas y se
+  rellena con silencio en el hueco, en vez de un búfer fijo que se queda corto.
+  Quien solo escucha manda un paquete en silencio cada 200 ms para que el
+  servidor sepa su dirección y le mande la mezcla.
 - **Instalador** con cliente y servidor, y canal de actualización en el
   registro.
 - **Compilación** en GitHub Actions y publicación de la compilación de
@@ -29,15 +37,16 @@ Actualizado el 1 de enero de 2027, versión 0.1.1.
 
 ## Lo siguiente, en orden
 
-1. **Audio en la aplicación de Windows**: captura y reproducción (WASAPI o
-   WinMM) sobre `nucleo.h`. Es lo único que falta para que una sala se pueda
-   probar de verdad. En el servidor ya está hecho.
+1. **Probar el audio entre dos PCs**: es lo único que no se puede comprobar
+   desde aquí. Hace falta una segunda cuenta, y eso es el punto 2.
 2. **Gestión de cuentas en la aplicación**: alta, activación sin correo (el
    administrador activa a mano), permiso para crear salas y cuotas.
-3. **Segunda cuenta y prueba entre dos PCs**: depende del punto 2.
+3. **Botón de enlace de invitación en la aplicación**, usando el generador que
+   ya existe (hoy es una herramienta de línea de órdenes).
 4. **Web**: página de la sala con invitado por WebRTC (entrar, hablar y
    escuchar en el navegador), accesible con NVDA; y el endpoint que activa una
-   cuenta desde el enlace del correo.
+   cuenta desde el enlace del correo (hoy el enlace apunta a
+   `https://salas.serviciosderadio.com/activar?t=...`, que no existe).
 5. **Cliente Android** con TalkBack, mismas funciones.
 6. **Antes de producción**: cambiar el hash de contraseñas (hoy SHA-256 con
    sal) por uno lento tipo PBKDF2; y decidir el despliegue real del servidor
@@ -57,3 +66,9 @@ Actualizado el 1 de enero de 2027, versión 0.1.1.
 - El canal dev del hosting tiene `Salas-0.1.0.exe`, que no sirve (no lleva
   servidor) y no se ha podido borrar por FTP; usar siempre la versión que diga
   `version.txt`.
+- El audio de la aplicación **no se ha podido probar en un PC de verdad**: se
+  ha compilado y las piezas que se pueden probar fuera de Windows (el paquete
+  que sale y el búfer de reproducción) tienen sus pruebas en
+  `pruebas/prueba-audio.cpp`. Lo que falta por saber es cómo suena y cómo se
+  lleva con la tarjeta de cada PC.
+- El audio va sin cifrar por UDP, como el resto del protocolo.

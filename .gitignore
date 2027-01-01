@@ -8,3 +8,4 @@ pruebas/codec-prueba
 build/
 instalador/Output/
 *.o
+pruebas/prueba-audio

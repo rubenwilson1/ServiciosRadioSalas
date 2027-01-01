@@ -18,9 +18,12 @@ el PHP queda solo para la capa web.
     no la tienen (Windows va en PCM).
 - `cliente/` — aplicación de Windows con wxWidgets (`app.cpp`) sobre el núcleo
   del cliente (`nucleo.h`), más el actualizador.
+  - `audio-wasapi.h`: micrófono y altavoces por WASAPI en modo compartido.
+  - `formato-audio.h`: convierte los 20 ms del micrófono al formato de la sala.
+  - `cola-audio.h`: búfer de reproducción, que crece cuando hay pérdidas.
 - `instalador/` — Inno Setup: instala cliente y servidor y deja el canal de
   actualización en el registro.
-- `pruebas/` — pruebas de enlaces, servidor, archivos y núcleo del cliente.
+- `pruebas/` — pruebas de enlaces, servidor, archivos, núcleo del cliente y audio.
 - `docs/` — diseño (`diseno-v0.9.md`), protocolo (`protocolo.md`) y publicación
   (`publicacion.md`). Estado y siguientes pasos en `docs/estado.md`.
 

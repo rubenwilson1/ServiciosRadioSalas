@@ -2,7 +2,7 @@ CXX ?= g++
 CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra
 LIBS ?= -l:libmp3lame.so.0
 
-todo: srsalas-enlaces srsalas-servidor pruebas/cliente-falso pruebas/control pruebas/prueba-nucleo
+todo: srsalas-enlaces srsalas-servidor pruebas/cliente-falso pruebas/control pruebas/prueba-nucleo pruebas/prueba-audio
 
 srsalas-enlaces: src/srsalas-enlaces.cpp src/comun.h
 	$(CXX) $(CXXFLAGS) -o $@ src/srsalas-enlaces.cpp
@@ -19,6 +19,9 @@ pruebas/hmac-vector: pruebas/hmac-vector.cpp src/comun.h
 pruebas/prueba-nucleo: pruebas/prueba-nucleo.cpp cliente/nucleo.h src/comun.h
 	$(CXX) $(CXXFLAGS) -o $@ pruebas/prueba-nucleo.cpp $(LIBS)
 
+pruebas/prueba-audio: pruebas/prueba-audio.cpp cliente/formato-audio.h cliente/cola-audio.h src/comun.h
+	$(CXX) $(CXXFLAGS) -o $@ pruebas/prueba-audio.cpp
+
 pruebas/control: pruebas/control.cpp src/comun.h
 	$(CXX) $(CXXFLAGS) -o $@ pruebas/control.cpp
 
@@ -30,8 +33,9 @@ pruebas: todo pruebas/hmac-vector
 	bash pruebas/pruebas-servidor.sh
 	bash pruebas/pruebas-archivos.sh
 	bash pruebas/pruebas-nucleo.sh
+	bash pruebas/pruebas-audio.sh
 
 limpia:
-	rm -f srsalas-enlaces srsalas-servidor pruebas/cliente-falso pruebas/control pruebas/prueba-nucleo pruebas/hmac-vector
+	rm -f srsalas-enlaces srsalas-servidor pruebas/cliente-falso pruebas/control pruebas/prueba-nucleo pruebas/prueba-audio pruebas/hmac-vector
 
 .PHONY: todo pruebas limpia
